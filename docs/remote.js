@@ -1,0 +1,215 @@
+// ============================================================
+//  회사 밖 접속용 연결 코드 (사내 관리판 화면 파일은 그대로 쓰고, 이 파일만 앞에 끼운다)
+//  - 화면이 사내 서버(/api/...)에 보내는 요청을 가로채서 인터넷 DB(Supabase)로 돌린다
+//      조회(현황·기록·효과 판정)  → 사내 PC의 중계 프로그램이 올려 둔 사본(snap)을 읽는다
+//      등록·수정, 금형 상세 등     → 접수함(relay)에 넣고, 사내 PC가 처리한 결과를 기다린다
+//  - 로그인한 사람만 쓸 수 있다 (Supabase 로그인). 관리자 기능·삭제·상태 확정은 사내에서만
+// ============================================================
+(function () {
+  'use strict';
+  var C = window.REMOTE || {};
+  var SB = String(C.url || '').replace(/\/+$/, ''), KEY = C.key || '';
+  var realFetch = window.fetch.bind(window);
+  var MSG = {
+    inhouse: '이 기능은 사내(공장 네트워크)에서만 쓸 수 있습니다.',
+    noPc: '사내 PC가 응답하지 않아 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+    slow: '처리 결과를 확인하지 못했습니다. 기록 목록에서 등록되었는지 확인한 뒤 다시 시도해 주세요.',
+    old: '이 브라우저에서는 열 수 없습니다. 크롬·삼성 인터넷·사파리를 최신으로 올려 주세요.'
+  };
+  var byId = function (id) { return document.getElementById(id); };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var json = function (obj, code) { return new Response(JSON.stringify(obj), { status: code || 200, headers: { 'Content-Type': 'application/json' } }); };
+  var jsonText = function (text, code) { return new Response(text, { status: code || 200, headers: { 'Content-Type': 'application/json' } }); };
+
+  // ───────── 로그인 (이 기기에 보관, 만료 전에 스스로 연장) ─────────
+  var auth = null; try { auth = JSON.parse(localStorage.getItem('rmAuth') || 'null'); } catch (e) { }
+  function saveAuth(a) { auth = a; try { if (a) localStorage.setItem('rmAuth', JSON.stringify(a)); else localStorage.removeItem('rmAuth'); } catch (e) { } }
+  async function tokenCall(grant, body) {
+    var r = await realFetch(SB + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+    var d = null; try { d = await r.json(); } catch (e) { }
+    if (!r.ok || !d || !d.access_token) { var er = new Error('auth'); er.status = r.status; throw er; }
+    return d;
+  }
+  function keep(d, id) { saveAuth({ at: d.access_token, rt: d.refresh_token, exp: Date.now() + (d.expires_in || 3600) * 1000, id: id || (auth && auth.id) || '' }); }
+  var refreshing = null;
+  async function token() {
+    if (!auth) { showLogin(); throw new Error('login'); }
+    if (Date.now() < auth.exp - 60000) return auth.at;
+    if (!refreshing) refreshing = tokenCall('refresh_token', { refresh_token: auth.rt }).then(function (d) { keep(d); }, function (e) {
+      if (e.status >= 400 && e.status < 500) { saveAuth(null); showLogin('다시 로그인해 주세요.'); }   // 로그인 기간이 끝났거나 계정이 바뀜
+      throw e;
+    }).finally(function () { refreshing = null; });
+    await refreshing; return auth.at;
+  }
+  function showLogin(msg) {
+    if (byId('remote-login')) { if (msg) byId('remote-login-msg').textContent = msg; return; }
+    var o = document.createElement('div'); o.id = 'remote-login';
+    o.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:#eef2f8;display:flex;align-items:center;justify-content:center;padding:16px;';
+    var fs = 'display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border:1px solid #c5cedd;border-radius:8px;font-size:1.05rem;';
+    o.innerHTML = '<form id="remote-login-f" style="background:#fff;border-radius:14px;padding:26px 22px;width:100%;max-width:360px;box-shadow:0 6px 24px rgba(20,40,80,.14);">' +
+      '<div style="font-size:1.2rem;font-weight:700;color:#1f3864;">4공장 사출 조건변경 관리판</div>' +
+      '<p style="margin:6px 0 18px;color:#5b6577;font-size:.92rem;">회사 밖에서 접속 중입니다. 받은 아이디로 로그인해 주세요.</p>' +
+      '<label style="display:block;margin-bottom:12px;font-weight:600;">아이디<input id="remote-id" autocomplete="username" autocapitalize="none" spellcheck="false" required style="' + fs + '"></label>' +
+      '<label style="display:block;margin-bottom:8px;font-weight:600;">비밀번호<input id="remote-pw" type="password" autocomplete="current-password" required style="' + fs + '"></label>' +
+      '<p id="remote-login-msg" style="min-height:1.3em;margin:6px 0;color:#c62828;font-size:.92rem;"></p>' +
+      '<button type="submit" id="remote-login-b" style="width:100%;padding:13px;border:0;border-radius:8px;background:#1f3864;color:#fff;font-size:1.05rem;font-weight:700;">로그인</button></form>';
+    document.body.appendChild(o);
+    if (msg) byId('remote-login-msg').textContent = msg;
+    if (!SB || !KEY) { byId('remote-login-msg').textContent = '사이트 설정(인터넷 DB 주소·키)이 비어 있습니다.'; }
+    byId('remote-login-f').addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var id = byId('remote-id').value.trim(), b = byId('remote-login-b'), m = byId('remote-login-msg');
+      if (!id) return; b.disabled = true; m.textContent = '';
+      try {
+        var d = await tokenCall('password', { email: id.indexOf('@') >= 0 ? id : id + '@' + (C.idDomain || 'sungwoo-f4.local'), password: byId('remote-pw').value });
+        keep(d, id); location.reload();
+      } catch (e) { b.disabled = false; m.textContent = e.status >= 400 && e.status < 500 ? '아이디 또는 비밀번호가 맞지 않습니다.' : '인터넷에 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요.'; }
+    });
+    try { byId('remote-id').focus(); } catch (e) { }
+  }
+  function logout() {
+    // 이 기기에 보관해 둔 자료도 같이 지운다 (같이 쓰는 휴대폰·PC)
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('off.') === 0) localStorage.removeItem(k); }); } catch (e) { }
+    saveAuth(null); location.reload();
+  }
+
+  // ───────── 인터넷 DB 호출 ─────────
+  async function sb(path, opt, retried) {
+    opt = opt || {}; var t = await token();
+    var ac = window.AbortController ? new AbortController() : null, tm = ac ? setTimeout(function () { ac.abort(); }, opt.ms || 20000) : 0, r;
+    try {
+      r = await realFetch(SB + '/rest/v1/' + path, { method: opt.method || 'GET', cache: 'no-store', signal: ac ? ac.signal : undefined, body: opt.body,
+        headers: Object.assign({ apikey: KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, opt.headers || {}) });
+    } finally { clearTimeout(tm); }
+    if (r.status === 401 && !retried && auth) { auth.exp = 0; return sb(path, opt, true); }   // 만료된 로그인 → 연장 후 한 번 더
+    if (!r.ok) { var er = new Error('db ' + r.status); er.status = r.status; throw er; }
+    if (r.status === 204) return null;
+    var tx = await r.text(); return tx ? JSON.parse(tx) : null;
+  }
+  // 큰 자료는 'gz:' + base64(gzip) 로 올라와 있다
+  async function unpack(s) {
+    if (typeof s !== 'string' || s.slice(0, 3) !== 'gz:') return s;
+    if (!window.DecompressionStream) { showFatal(MSG.old); throw new Error('old'); }
+    var bin = atob(s.slice(3)), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }
+  function showFatal(t) { var el = bar(); if (el) { el.hidden = false; el.textContent = t; fatal = true; } }
+  var fatal = false;
+
+  // ───────── 사본(snap) 읽기 ─────────
+  // rev = 사내 서버의 /api/rev 그대로 (기록 판·MES 판·효과 판 번호 + 사내 서버 시각). 화면이 5초마다 묻지만 인터넷 DB에는 15초에 한 번만 묻는다
+  var REV_MS = 15000, revDoc = null, revAt = 0, revUpd = 0, revP = null;
+  function getRev(force) {
+    if (revDoc && !force && (document.hidden || Date.now() - revAt < REV_MS)) return Promise.resolve(revDoc);
+    if (!revP) revP = sb('snap?select=body,updated_at&key=eq.rev', { ms: 10000 }).then(function (rows) {
+      if (!rows || !rows[0]) { var e = new Error('empty'); throw e; }
+      revDoc = JSON.parse(rows[0].body); revUpd = Date.parse(rows[0].updated_at) || 0; revAt = Date.now(); paintBar(); return revDoc;
+    }).finally(function () { revP = null; });
+    return revP;
+  }
+  var docs = {};   // key → { stamp, text }
+  async function getDoc(key, want) {
+    var c = docs[key]; if (c && c.stamp === want) return c.text;
+    var rows = await sb('snap?select=body&key=eq.' + key, { ms: 60000 });
+    if (!rows || !rows[0]) throw new Error('empty');
+    var text = await unpack(rows[0].body); docs[key] = { stamp: want, text: text }; return text;
+  }
+  // 사이트 파일이 새로 올라왔는지 (5분에 한 번). 화면이 이 값과 자기 판 번호를 비교해 스스로 새로 받는다
+  var verNow = C.ver || '', verAt = 0;
+  async function siteVer() {
+    if (Date.now() - verAt > 300000) { verAt = Date.now(); try { var r = await realFetch('ver.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) { var d = await r.json(); if (d && d.ver) verNow = d.ver; } } catch (e) { } }
+    return verNow;
+  }
+
+  // ───────── 접수함(relay): 사내 PC가 대신 처리 ─────────
+  var ERR = { forbidden: MSG.inhouse, expired: MSG.noPc, local: '사내 관리판 서버가 꺼져 있어 처리하지 못했습니다.' };
+  async function relay(method, path, bodyText) {
+    var rows = await sb('relay', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ method: method, path: path, body: bodyText || null }) });
+    var id = rows && rows[0] && rows[0].id; if (!id) throw new Error('relay');
+    var t0 = Date.now(), cancelled = false;
+    for (;;) {
+      await sleep(Date.now() - t0 < 8000 ? 700 : 1500);
+      var x = null; try { var r = await sb('relay?select=status,code,resp&id=eq.' + id, { ms: 10000 }); x = r && r[0]; } catch (e) { }
+      if (x && x.status === 'done') {
+        if (method !== 'GET') revAt = 0;   // 방금 쓴 내용이 바로 보이도록 다음 확인은 새로 받는다
+        var text = await unpack(x.resp || '{}'), code = x.code || 502;
+        if (code >= 400) { try { var d = JSON.parse(text); if (d && ERR[d.error]) text = JSON.stringify({ error: ERR[d.error] }); } catch (e) { } }
+        return jsonText(text, code);
+      }
+      var waited = Date.now() - t0;
+      if (!cancelled && waited > 40000) {
+        // 사내 PC가 아직 가져가지 않았으면 취소한다 (나중에 뒤늦게 등록되어 두 번 들어가는 일 방지)
+        var c = null; try { c = await sb('relay?id=eq.' + id + '&status=eq.new', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'cancel' }) }); } catch (e) { }
+        if (c && c.length) return json({ error: MSG.noPc }, 504);
+        cancelled = true;
+      }
+      if (waited > 75000) return json({ error: MSG.slow }, 504);
+    }
+  }
+
+  // ───────── 화면 요청 가로채기 ─────────
+  async function handle(url, init) {
+    var method = String(init.method || 'GET').toUpperCase(), path = url.split('?')[0];
+    if (!auth) { showLogin(); throw new Error('login'); }
+    if (method === 'GET') {
+      if (path === '/api/rev') { var r = await getRev(false); return json(Object.assign({}, r, { web: await siteVer() })); }
+      if (path === '/api/bootstrap') {
+        var rv = await getRev(false), b = JSON.parse(await getDoc('boot', String(rv.rev)));
+        b.isLocal = false; b.isAdmin = false; b.adminPwLen = 0; b.web = await siteVer(); b.now = rv.now; b.rev = rv.rev; b.mes = rv.mes;
+        b.settings = b.settings || {}; b.settings.menuHide = (b.settings.menuHide || []).filter(function (k) { return k !== 'admin' && k !== 'settings'; }).concat(['admin', 'settings']);   // 관리자·서버 설정은 사내에서만
+        return json(b);
+      }
+      if (path === '/api/records') { var r1 = await getRev(false); return jsonText(await getDoc('records', String(r1.rev))); }
+      if (path === '/api/effects') { var r2 = await getRev(false); return jsonText(await getDoc('effects', String(r2.eff))); }
+      if (path === '/api/mes/overview') {
+        var r3 = await getRev(false), m = JSON.parse(await getDoc('mes', String(r3.mes)));
+        // 제품 사진은 밖에서 받을 수 없어 뺀다 (사진 주소가 사내 서버를 가리킴)
+        if (m && m.board) Object.keys(m.board).forEach(function (k) { if (m.board[k]) { delete m.board[k].img; delete m.board[k].iv; } });
+        return json(m);
+      }
+      if (/^\/api\/mes\/(mold|worker|material)$/.test(path)) return relay('GET', url, null);
+      if (path === '/api/img') return json({ error: '사진은 사내에서만 보입니다.' }, 404);
+      return json({ error: MSG.inhouse }, 403);
+    }
+    if (method === 'POST' && path === '/api/records') return relay('POST', path, typeof init.body === 'string' ? init.body : '');
+    if (method === 'PUT' && /^\/api\/records\/[0-9a-f]{6,40}$/.test(path)) return relay('PUT', path, typeof init.body === 'string' ? init.body : '');
+    return json({ error: MSG.inhouse }, 403);
+  }
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (url === '/') return realFetch('./', init);
+    if (url.indexOf('/api/') !== 0) return realFetch(input, init);
+    return handle(url, init || {});
+  };
+
+  // ───────── 위쪽 안내 띠: 사내 PC에서 자료가 안 올라올 때 ─────────
+  function bar() {
+    var el = byId('remote-bar'); if (el) return el;
+    var host = byId('body'); if (!host) return null;
+    el = document.createElement('div'); el.id = 'remote-bar'; el.hidden = true;
+    el.style.cssText = 'background:#fff3cd;color:#7a5200;border-bottom:1px solid #f0d58a;padding:8px 14px;font-size:.9rem;font-weight:600;';
+    host.insertBefore(el, host.firstChild); return el;
+  }
+  function paintBar() {
+    if (fatal) return; var el = bar(); if (!el) return;
+    var age = revUpd ? Math.floor((Date.now() - revUpd) / 60000) : 0;
+    if (age < 3) { el.hidden = true; return; }
+    var d = new Date(revUpd), p = function (n) { return String(n).padStart(2, '0'); };
+    el.hidden = false;
+    el.textContent = '사내 PC에서 자료가 ' + (age >= 120 ? Math.floor(age / 60) + '시간' : age + '분') + '째 올라오지 않고 있습니다 (' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ' 자료). 지금은 등록·수정이 되지 않을 수 있습니다.';
+  }
+  setInterval(paintBar, 30000);
+
+  // ───────── 아래쪽: 밖에서 접속 중 표시 + 로그아웃 ─────────
+  function foot() {
+    if (byId('remote-foot') || !auth) return;
+    var f = document.createElement('div'); f.id = 'remote-foot';
+    f.style.cssText = 'text-align:center;padding:10px 12px 18px;color:#7b8494;font-size:.82rem;';
+    f.appendChild(document.createTextNode('회사 밖 접속' + (auth.id ? ' · ' + auth.id : '') + ' · '));
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = '로그아웃';
+    b.style.cssText = 'border:0;background:none;color:#2f5496;text-decoration:underline;font-size:inherit;padding:4px;cursor:pointer;';
+    b.addEventListener('click', function () { if (confirm('로그아웃할까요? 이 기기에 보관된 자료도 지워집니다.')) logout(); });
+    f.appendChild(b); document.body.appendChild(f);
+  }
+  if (!auth) showLogin(); else foot();
+})();
