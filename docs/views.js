@@ -56,7 +56,7 @@ function boardTile(i) {
   let name = live ? b.sides[0][1] : (c && (moldName(c.mold) || c.item)) || '';
   if (live && b.sides.some(s => s[0] === 'LH') && b.sides.some(s => s[0] === 'RH')) name = name.replace(/(^|[^A-Za-z0-9])LH(?![A-Za-z0-9])/, '$1LH/RH');
   const photo = live && b.img
-    ? '<button class="bt-ph" data-act="photo" data-c="' + esc(b.img) + '" data-v="' + esc(b.iv) + '" data-t="' + esc(name) + '" title="크게 보기"><img loading="lazy" alt="제품 사진" src="/api/img?c=' + encodeURIComponent(b.img) + '&v=' + encodeURIComponent(b.iv) + '"></button>'
+    ? '<button class="bt-ph" data-act="photo" data-c="' + esc(b.img) + '" data-v="' + esc(b.iv) + '" data-t="' + esc(name) + '" title="크게 보기"><img loading="lazy" alt="제품 사진" ' + photoAttr(b.img, b.iv) + '></button>'
     : '<div class="bt-ph none">' + ic('image') + '<span>' + L('사진 없음') + '</span></div>';
   const ton = [[makerKo(e && e.maker), mcTon(no)].filter(Boolean).join(' '), e && e.note].filter(Boolean).join(' · '), men = live && b.men && b.men.length ? b.men.join(', ') : '';
   return '<div class="bt ' + i.state + (i.running && i.hasRec === false ? ' miss' : '') + (al.length ? ' alarm' : '') + '">' +
@@ -516,7 +516,7 @@ const ACT = {
     } catch (e) { toast(e.message, 'err'); }
   },
   'srv-refresh': () => { S.srv = null; render(); },
-  'photo': el => openModal(mHead(esc(el.dataset.t || '제품 사진'), 'MES 품목관리에 등록된 사진') + '<div class="m-b ph-big"><img alt="제품 사진" src="/api/img?c=' + encodeURIComponent(el.dataset.c) + '&v=' + encodeURIComponent(el.dataset.v) + '"></div>'),
+  'photo': el => openModal(mHead(esc(el.dataset.t || '제품 사진'), 'MES 품목관리에 등록된 사진') + '<div class="m-b ph-big"><img alt="제품 사진" ' + photoAttr(el.dataset.c, el.dataset.v) + '></div>'),
   'eq-edit': el => { if (S.isAdmin) equipModal(el.dataset.no); },
   'eq-save': async el => {
     const v = id => $('#' + id).value.trim(), dia = v('eq-dia').split('/').map(s => s.trim()), stroke = v('eq-stroke').split('/').map(s => s.trim());
@@ -692,10 +692,12 @@ async function netLoad() {
   else softRender();
   renewShell(); checkWeb(S.boot.web); setTimeout(warmPhotos, 3000);
 }
+// 제품 사진 주소. 휴대폰 데이터로 여는 화면(window.REMOTE)은 사내 서버에 닿지 않으므로 remote.js 가 인터넷 DB에서 받아 채운다 (2026-11-30)
+function photoAttr(c, v) { return window.REMOTE && window.REMOTE.photoAttr ? window.REMOTE.photoAttr(c, v) : 'src="/api/img?c=' + encodeURIComponent(c) + '&v=' + encodeURIComponent(v) + '"'; }
 // 현황판의 제품 사진을 미리 받아 둔다 (브라우저가 30일 보관) → 서버에 닿지 않을 때도 사진이 보인다. 3장씩 차례로, 이미 받은 주소는 건너뛴다
 const warmed = new Set(); let warming = false;
 function warmPhotos() {
-  if (warming || S.cached || !S.online) return;
+  if (warming || S.cached || !S.online || window.REMOTE) return;   // 휴대폰 데이터 화면은 remote.js 가 보이는 사진만 받아 보관한다
   const q = Object.keys(M.board || {}).map(k => M.board[k]).filter(b => b && b.img)
     .map(b => '/api/img?c=' + encodeURIComponent(b.img) + '&v=' + encodeURIComponent(b.iv)).filter(u => !warmed.has(u));
   if (!q.length) return; warming = true;

@@ -48,7 +48,7 @@
     var fs = 'display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border:1px solid #c5cedd;border-radius:8px;font-size:1.05rem;';
     o.innerHTML = '<form id="remote-login-f" style="background:#fff;border-radius:14px;padding:26px 22px;width:100%;max-width:360px;box-shadow:0 6px 24px rgba(20,40,80,.14);">' +
       '<div style="font-size:1.2rem;font-weight:700;color:#1f3864;">4공장 사출 조건변경 관리판</div>' +
-      '<p style="margin:6px 0 18px;color:#5b6577;font-size:.92rem;">회사 밖에서 접속 중입니다. 받은 아이디로 로그인해 주세요.</p>' +
+      '<p style="margin:6px 0 18px;color:#5b6577;font-size:.92rem;">받은 아이디와 비밀번호로 로그인해 주세요.</p>' +
       '<label style="display:block;margin-bottom:12px;font-weight:600;">아이디<input id="remote-id" autocomplete="username" autocapitalize="none" spellcheck="false" required style="' + fs + '"></label>' +
       '<label style="display:block;margin-bottom:8px;font-weight:600;">비밀번호<input id="remote-pw" type="password" autocomplete="current-password" required style="' + fs + '"></label>' +
       '<p id="remote-login-msg" style="min-height:1.3em;margin:6px 0;color:#c62828;font-size:.92rem;"></p>' +
@@ -70,7 +70,9 @@
   function logout() {
     // 이 기기에 보관해 둔 자료도 같이 지운다 (같이 쓰는 휴대폰·PC)
     try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('off.') === 0) localStorage.removeItem(k); }); } catch (e) { }
-    saveAuth(null); location.reload();
+    var done = function () { saveAuth(null); location.reload(); };
+    try { if (window.caches) { caches.delete(PH_CACHE).then(done, done); return; } } catch (e) { }   // 받아 둔 제품 사진도 지운다
+    done();
   }
 
   // ───────── 인터넷 DB 호출 ─────────
@@ -122,10 +124,57 @@
   async function getMes() {
     if (mesHolding()) return mesObj;
     var rv = await getRev(false), m = JSON.parse(await getDoc('mes', String(rv.mes)));
-    // 제품 사진은 밖에서 받을 수 없어 뺀다 (사진 주소가 사내 서버를 가리킴)
-    if (m && m.board) Object.keys(m.board).forEach(function (k) { if (m.board[k]) { delete m.board[k].img; delete m.board[k].iv; } });
     mesObj = m; mesHeld = (m && m.stamp) || String(rv.mes); mesAt = Date.now(); return m;
   }
+  // ───────── 제품 사진 (2026-11-30 사용자 요청) ─────────
+  // 사내 PC의 중계 프로그램이 현황판에 떠 있는 품목의 사진을 사본(snap)의 'img:품목코드' 줄에 올려 둔다 (stamp = 사진 판 번호).
+  // 화면에 보이는 칸의 사진만 받고, 받은 사진은 이 기기에 보관해(Cache API) 다음부터는 다시 받지 않는다. 사진 판이 바뀐 품목만 새로 받는다.
+  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', PH_CACHE = 'rm-img-1';
+  var phUrl = {}, phWait = {}, phTry = {}, phQ = [], phBusy = 0, phIo = null, phScan = 0;
+  function escA(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  // views.js 가 사진 <img> 를 그릴 때 부른다: 이미 받은 사진이면 바로 그 주소, 아니면 빈 그림을 넣어 두고 뒤에서 채운다
+  C.photoAttr = function (c, v) {
+    var k = c + '|' + v; if (phUrl[k]) return 'src="' + phUrl[k] + '"';
+    if (!phScan) phScan = setTimeout(scanPhotos, 0);
+    return 'src="' + BLANK + '" data-rimg="' + escA(c) + '" data-riv="' + escA(v) + '"';
+  };
+  if (window.IntersectionObserver) phIo = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { phIo.unobserve(e.target); wantPhoto(e.target); } }); }, { rootMargin: '300px' });
+  function scanPhotos() {
+    phScan = 0; var list = document.querySelectorAll('img[data-rimg]');
+    if (phIo) phIo.disconnect();   // 화면을 다시 그리면 예전 <img> 는 사라지므로 매번 새로 건다
+    for (var i = 0; i < list.length; i++) { if (phIo) phIo.observe(list[i]); else wantPhoto(list[i]); }
+  }
+  function wantPhoto(im) {
+    var c = im.getAttribute('data-rimg'), v = im.getAttribute('data-riv'), k = c + '|' + v; if (!c) return;
+    if (phUrl[k]) { im.src = phUrl[k]; im.removeAttribute('data-rimg'); return; }
+    if (phWait[k] || (phTry[k] && Date.now() - phTry[k] < 60000)) return;   // 받는 중이거나, 방금 못 받은 사진(아직 안 올라옴)은 1분 뒤 화면을 다시 그릴 때
+    phWait[k] = 1; phQ.push({ c: c, v: v, k: k }); pumpPhotos();
+  }
+  function pumpPhotos() {
+    while (phBusy < 3 && phQ.length) (function (j) {
+      phBusy++;
+      loadPhoto(j.c, j.v).then(function (u) { phUrl[j.k] = u; paintPhotos(j); }, function () { phTry[j.k] = Date.now(); })
+        .then(function () { delete phWait[j.k]; phBusy--; pumpPhotos(); });
+    })(phQ.shift());
+  }
+  function paintPhotos(j) {
+    var list = document.querySelectorAll('img[data-rimg]');
+    for (var i = 0; i < list.length; i++) if (list[i].getAttribute('data-rimg') === j.c && list[i].getAttribute('data-riv') === String(j.v)) { list[i].src = phUrl[j.k]; list[i].removeAttribute('data-rimg'); }
+  }
+  async function loadPhoto(c, v) {
+    var ck = 'img/' + encodeURIComponent(c), cache = null, blob = null;
+    try { if (window.caches) { cache = await caches.open(PH_CACHE); var hit = await cache.match(ck); if (hit && hit.headers.get('x-iv') === String(v)) blob = await hit.blob(); } } catch (e) { }
+    if (!blob) {
+      var rows = await sb('snap?select=body,stamp&key=eq.' + encodeURIComponent('img:' + c), { ms: 30000 });
+      if (!rows || !rows[0] || !rows[0].body) throw new Error('none');
+      var bin = atob(rows[0].body), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      blob = new Blob([u], { type: 'image/jpeg' });
+      // 보관할 때는 실제로 받은 사진의 판 번호를 적는다 (8분 묵은 현황이 가리키는 판과 다를 수 있음)
+      try { if (cache) await cache.put(ck, new Response(blob, { headers: { 'Content-Type': 'image/jpeg', 'x-iv': String(rows[0].stamp) } })); } catch (e) { }
+    }
+    return URL.createObjectURL(blob);
+  }
+
   // 사이트 파일이 새로 올라왔는지 (5분에 한 번). 화면이 이 값과 자기 판 번호를 비교해 스스로 새로 받는다
   var verNow = C.ver || '', verAt = 0;
   async function siteVer() {
@@ -175,7 +224,6 @@
       if (path === '/api/effects') { var r2 = await getRev(false); return jsonText(await getDoc('effects', String(r2.eff))); }
       if (path === '/api/mes/overview') return json(await getMes());
       if (/^\/api\/mes\/(mold|worker|material)$/.test(path)) return relay('GET', url, null);
-      if (path === '/api/img') return json({ error: '사진은 사내에서만 보입니다.' }, 404);
       return json({ error: MSG.inhouse }, 403);
     }
     if (method === 'POST' && path === '/api/records') return relay('POST', path, typeof init.body === 'string' ? init.body : '');
@@ -212,7 +260,7 @@
     if (byId('remote-foot') || !auth) return;
     var f = document.createElement('div'); f.id = 'remote-foot';
     f.style.cssText = 'text-align:center;padding:10px 12px 18px;color:#7b8494;font-size:.82rem;';
-    f.appendChild(document.createTextNode('회사 밖 접속' + (auth.id ? ' · ' + auth.id : '') + ' · '));
+    f.appendChild(document.createTextNode('인터넷 접속' + (auth.id ? ' · ' + auth.id : '') + ' · '));
     var b = document.createElement('button'); b.type = 'button'; b.textContent = '로그아웃';
     b.style.cssText = 'border:0;background:none;color:#2f5496;text-decoration:underline;font-size:inherit;padding:4px;cursor:pointer;';
     b.addEventListener('click', function () { if (confirm('로그아웃할까요? 이 기기에 보관된 자료도 지워집니다.')) logout(); });

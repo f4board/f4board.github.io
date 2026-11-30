@@ -100,7 +100,7 @@ function offBanner() {
   // 서버에 닿지 않는 동안(서버 꺼짐, 사내망 밖 와이파이, 모바일 데이터)에는 마지막으로 받은 자료를 그대로 보여 준다
   const t = S.boot ? '서버에 연결되지 않아 <b>' + esc(String(S.offAt || '').slice(5, 16)) + '</b> 에 받은 마지막 자료를 보여 주고 있습니다. 연결되면 자동으로 최신 자료로 바뀝니다.' : '서버에 연결할 수 없습니다. 연결되면 자동으로 다시 엽니다.';
   // 회사 밖(LTE·집)에서는 이 사내 주소가 서버에 닿지 않는다 → 밖에서 여는 화면(외부접속)으로 넘어가는 버튼 (2026-11-27 사용자 요청). 밖에서 여는 화면 자신(window.REMOTE)에는 붙이지 않는다
-  const out = window.REMOTE ? '' : ' <a class="off-out" href="' + OUTSIDE_URL + '" target="_blank" rel="noopener">' + L('회사 밖이면 여기를 누르세요', 'Ở ngoài công ty thì bấm vào đây') + ' ›</a>';
+  const out = window.REMOTE ? '' : ' <a class="off-out" href="' + OUTSIDE_URL + '" target="_blank" rel="noopener">' + L('와이파이가 없으면 여기를 누르세요', 'Không có Wi-Fi thì bấm vào đây') + ' ›</a>';
   if (o.innerHTML !== t + out) o.innerHTML = t + out;
   const a = $('#mes-age'); if (a) a.textContent = mesAge();
 }
