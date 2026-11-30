@@ -25,7 +25,7 @@ window.LANG_ID = {
   '검색 · 금형, 품명, 기사, 작업자': 'Cari cetakan, produk, teknisi, operator', '7일': '7 hari', '전체 기간': 'Semua periode', '오늘': 'Hari ini', '전체': 'Semua',
   '전체 사출기': 'Semua mesin', '전체 기사': 'Semua teknisi', '전체 상태': 'Semua status', '전체 조건항목': 'Semua parameter',
   '최신 일시순': 'Terbaru dulu', '오래된 일시순': 'Terlama dulu', '사출기 번호순': 'Urut nomor mesin',
-  '일시': 'Waktu', '사출기': 'Mesin injeksi', '금형 · 품명': 'Cetakan · Produk', '기사': 'Teknisi', '작업자': 'Operator', '실불량률 (전 → 후)': 'Tingkat cacat (sebelum → sesudah)', '기준 C/T': 'C/T standar', '차이': 'Selisih', '평균 C/T': 'C/T rata-rata', '공정 C/T': 'C/T proses', '실불량': 'Cacat', '상태': 'Status',
+  '일시': 'Waktu', '사출기': 'Mesin injeksi', '금형 · 품명': 'Cetakan · Produk', '기사': 'Teknisi', '작업자': 'Operator', '실불량률 (전 → 후)': 'Tingkat cacat (sebelum → sesudah)', '기준 C/T': 'C/T standar', '차이': 'Selisih', '평균 C/T': 'C/T rata-rata', '공정 C/T': 'C/T proses', '회사 밖이면 여기를 누르세요': 'Di luar perusahaan, tekan di sini', '실불량': 'Cacat', '상태': 'Status',
   '기록은 기사·작업자가 직접 입력한 값이며 사출기의 실시간 운전값이 아닙니다. 불량률은 MES 생산실적(자동 추출) 기준입니다.': 'Nilai diisi oleh teknisi/operator, bukan data langsung dari mesin. Tingkat cacat diambil dari MES.',
   // 상세·비교
   '조건변경 상세': 'Detail perubahan', '기사 · SETUP 담당자': 'Teknisi · PIC SETUP', '변경 일시': 'Waktu perubahan', '조건 선택 이유': 'Alasan pemilihan kondisi',

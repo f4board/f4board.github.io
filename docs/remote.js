@@ -114,6 +114,18 @@
     if (!rows || !rows[0]) throw new Error('empty');
     var text = await unpack(rows[0].body); docs[key] = { stamp: want, text: text }; return text;
   }
+  // 현황(MES) 자료는 사내에서 1분마다 바뀌지만 한 번에 약 270KB 라서, 밖에서는 정해 둔 간격(site.config.json 의 mesMinutes)에 한 번만 새로 받는다
+  // (2026-11-27 사용자 지시: 현장은 조금 늦은 현황이어도 됨 → 8분). 기록 등록·수정·목록은 이 간격과 상관없이 바로 반영된다. 화면을 새로 열면 그때는 바로 최신을 받는다
+  var MES_MS = Math.max(0, Number(C.mesMin) || 0) * 60000, mesObj = null, mesHeld = null, mesAt = 0;
+  function mesHolding() { return MES_MS > 0 && mesObj !== null && Date.now() - mesAt < MES_MS; }
+  function mesOut(rv) { return mesHolding() ? mesHeld : rv.mes; }   // 화면에는 "지금 갖고 있는 현황의 판 번호"를 알려 줘서, 간격이 지나기 전에는 다시 받지 않게 한다
+  async function getMes() {
+    if (mesHolding()) return mesObj;
+    var rv = await getRev(false), m = JSON.parse(await getDoc('mes', String(rv.mes)));
+    // 제품 사진은 밖에서 받을 수 없어 뺀다 (사진 주소가 사내 서버를 가리킴)
+    if (m && m.board) Object.keys(m.board).forEach(function (k) { if (m.board[k]) { delete m.board[k].img; delete m.board[k].iv; } });
+    mesObj = m; mesHeld = (m && m.stamp) || String(rv.mes); mesAt = Date.now(); return m;
+  }
   // 사이트 파일이 새로 올라왔는지 (5분에 한 번). 화면이 이 값과 자기 판 번호를 비교해 스스로 새로 받는다
   var verNow = C.ver || '', verAt = 0;
   async function siteVer() {
@@ -152,21 +164,16 @@
     var method = String(init.method || 'GET').toUpperCase(), path = url.split('?')[0];
     if (!auth) { showLogin(); throw new Error('login'); }
     if (method === 'GET') {
-      if (path === '/api/rev') { var r = await getRev(false); return json(Object.assign({}, r, { web: await siteVer() })); }
+      if (path === '/api/rev') { var r = await getRev(false); return json(Object.assign({}, r, { mes: mesOut(r), web: await siteVer() })); }
       if (path === '/api/bootstrap') {
         var rv = await getRev(false), b = JSON.parse(await getDoc('boot', String(rv.rev)));
-        b.isLocal = false; b.isAdmin = false; b.adminPwLen = 0; b.web = await siteVer(); b.now = rv.now; b.rev = rv.rev; b.mes = rv.mes;
+        b.isLocal = false; b.isAdmin = false; b.adminPwLen = 0; b.web = await siteVer(); b.now = rv.now; b.rev = rv.rev; b.mes = mesOut(rv);
         b.settings = b.settings || {}; b.settings.menuHide = (b.settings.menuHide || []).filter(function (k) { return k !== 'admin' && k !== 'settings'; }).concat(['admin', 'settings']);   // 관리자·서버 설정은 사내에서만
         return json(b);
       }
       if (path === '/api/records') { var r1 = await getRev(false); return jsonText(await getDoc('records', String(r1.rev))); }
       if (path === '/api/effects') { var r2 = await getRev(false); return jsonText(await getDoc('effects', String(r2.eff))); }
-      if (path === '/api/mes/overview') {
-        var r3 = await getRev(false), m = JSON.parse(await getDoc('mes', String(r3.mes)));
-        // 제품 사진은 밖에서 받을 수 없어 뺀다 (사진 주소가 사내 서버를 가리킴)
-        if (m && m.board) Object.keys(m.board).forEach(function (k) { if (m.board[k]) { delete m.board[k].img; delete m.board[k].iv; } });
-        return json(m);
-      }
+      if (path === '/api/mes/overview') return json(await getMes());
       if (/^\/api\/mes\/(mold|worker|material)$/.test(path)) return relay('GET', url, null);
       if (path === '/api/img') return json({ error: '사진은 사내에서만 보입니다.' }, 404);
       return json({ error: MSG.inhouse }, 403);
