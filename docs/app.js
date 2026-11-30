@@ -174,6 +174,9 @@ const nScrew = no => { const e = EQ(no); const n = e ? (e.screws || []).filter(s
 const isMulti = no => nScrew(no) > 1;
 // 단계 수 한도: max1 이 있는 항목(사출속도·사출위치)은 다색 호기에서만 끝 단계(7차)까지, 그 밖의 호기는 max1 까지
 const stMax = (p, no) => (p.max1 && !isMulti(no)) ? Math.min(p.max1, p.stages.length) : p.stages.length;
+// 처음부터 펼쳐 보이는 칸 수: 다색 호기는 showM (시퀀스 타임 10, 핫런너 70, 금형온도 3), 그 밖에는 show. 단계 추가를 눌렀거나 값이 있는 칸은 F.shown 으로 더 펼친다
+const defShow = (p, no) => (p.showM && isMulti(no)) ? p.showM : p.show;
+const shownOf = (p, vk) => Math.max(F.shown[vk] || 0, defShow(p, $('#f-mc') ? $('#f-mc').value : ''));
 const nUnit = (p, no) => p.per === 'screw' ? nScrew(no) : p.per === 'mold' ? (isMulti(no) ? UMAX.mold : 1) : 1;
 // 기록 한 건을 묶음(스크류 1·2·3, 1차·2차 금형, 공통)으로 나눈다. 다색 기록이 아니면 묶음 하나(이름 없음)
 const recMulti = rec => isMulti(rec.machine) || Object.keys(rec.values || {}).some(k => k.indexOf('@') > 0);
@@ -599,7 +602,7 @@ const autoShift = t => { const m = hmMin(String(t).slice(11, 16), 0); return (m 
 function formModal(rec, preset) {
   F = { mode: rec ? 'edit' : 'new', id: rec ? rec.id : null, base: rec ? rec.updatedAt : '', v: {}, shown: {}, prefill: null, touched: false, dirty: false, autoMold: !rec, autoShift: !rec, cols: window.innerWidth < 640 ? 4 : 6, tab: 'screw:1' };
   // 다색 호기용으로 스크류·금형 묶음마다 칸을 따로 둔다 (F.v 의 이름 = 'injPress', 'injPress@2' …)
-  PARAMS.forEach(p => { for (let u = 1; u <= pMax(p); u++) { const k = vkey(p, u); F.v[k] = { unit: p.units[0], st: {} }; F.shown[k] = p.show; } });
+  PARAMS.forEach(p => { for (let u = 1; u <= pMax(p); u++) { const k = vkey(p, u); F.v[k] = { unit: p.units[0], st: {} }; F.shown[k] = 0; } });   // 기본 칸 수는 호기에 따라 다르므로 그릴 때 정한다 (shownOf)
   if (rec) Object.keys(rec.values || {}).forEach(k => { const p = baseP(k); if (!p || !F.v[k]) return; const pv = rec.values[k]; F.v[k].unit = pv.unit || p.units[0]; (pv.stages || []).forEach(s => { F.v[k].st[s.k] = { b: s.b || '', a: s.a || '' }; const i = p.stages.indexOf(s.k); if (i + 1 > F.shown[k]) F.shown[k] = i + 1; }); });
   const r = rec || { date: '', time: '', shift: '', machine: (preset && preset.machine) || '', mold: '', product: '', material: '', worker: '', engineer: ls.get('lastEngineer') || '', reason: '', reasonText: '', status: '미확인', result: '', note: '' };
   const dt = rec ? rec.date + 'T' + rec.time : nowLocal(); const sh = rec ? rec.shift : autoShift(dt);
@@ -672,11 +675,14 @@ async function fillWorker() {
 }
 function paramBlock(p, u) {
   const vk = vkey(p, u || 1);
-  const pv = F.v[vk];
+  const pv = F.v[vk], no = $('#f-mc') ? $('#f-mc').value : '';
+  const has = k => { const c = pv.st[k]; return !!(c && (c.b || c.a)); };
+  // 이 호기에서 쓰는 단계: 다색 전용 단계(multiOnly — 금형온도 회전판)는 다색 호기에서만. 이미 값이 적힌 단계는 그대로 보여 준다
+  const all = (p.multiOnly && !isMulti(no)) ? p.stages.filter(k => p.multiOnly.indexOf(k) < 0 || has(k)) : p.stages;
   // 단계 수 한도 (stMax). 이미 값이 적힌 단계는 한도를 넘어도 보여 준다 (다색 호기에서 적다가 호기를 바꾼 경우)
-  let lim = stMax(p, $('#f-mc') ? $('#f-mc').value : ''); p.stages.forEach((k, i) => { const c = pv.st[k]; if (c && (c.b || c.a) && i + 1 > lim) lim = i + 1; });
-  const n = Math.min(F.shown[vk], lim); const stages = p.stages.slice(0, n);
-  const cols = p.max1 && F.cols >= 6 && n > F.cols ? n : F.cols;   // 넓은 화면에서는 7차까지 한 줄에 놓는다
+  let lim = Math.min(stMax(p, no), all.length); all.forEach((k, i) => { if (has(k) && i + 1 > lim) lim = i + 1; });
+  const n = Math.min(shownOf(p, vk), lim); const stages = all.slice(0, n);
+  const cols = p.row && F.cols >= 6 && n > F.cols && n <= p.row ? n : F.cols;   // 넓은 화면에서는 7차까지 한 줄에 놓는다 (사출속도·사출위치)
   const single = p.stages.length === 1; let h = '<div class="pm" id="pm-' + vk + '" data-g="' + p.group + '"><div class="pm-h"><b>' + L(p.ko, p.vi) + '</b>' +
     (p.units.length > 1 ? '<select data-unit="' + vk + '" aria-label="' + p.ko + ' 단위">' + p.units.map(u => '<option' + (u === pv.unit ? ' selected' : '') + '>' + esc(u) + '</option>').join('') + '</select>' : '<span class="unit">' + esc(p.units[0]) + '</span>') + '</div>';
   for (let i = 0; i < stages.length; i += cols) {

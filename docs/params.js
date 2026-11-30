@@ -8,6 +8,11 @@
 // 실린더온도는 노즐 쪽부터: 연장노즐 → 노즐 → 1 → 2 → 3 … (2026-11-23 사용자 요청으로 연장노즐·노즐 추가. MES 작업조건에는 실린더온도(1)~(6) 코드만 있어 두 칸은 MES 값을 불러오지 못함)
 // max1 = 다색이 아닌 호기에서 쓸 수 있는 마지막 단계 수. 사출속도·사출위치는 다색 호기(스크류 2개 이상, 1~4호기)에서만 7차까지
 //   (2026-11-25 사용자 요청 "다색사출 1,2,3,4호기는 사출속도에 해당하는 조건을 7차까지". 사출위치를 같이 늘린 것은 속도 절환 위치 칸이 필요하다고 본 판단, 사출압력은 6차 그대로)
+// showM = 다색 호기에서 처음부터 펼쳐 보이는 칸 수 (없으면 show 와 같음). multiOnly = 다색 호기에서만 쓰는 단계. row = 넓은 화면에서 이 수까지는 한 줄에 놓음
+// 2026-11-30 사용자 요청:
+//   시퀀스 타임(seqT) 추가 — 사출 칸. 다색(1~4호기)은 최대 15개·기본 10개, 그 밖의 호기는 최대 10개·기본 6개. MES 작업조건에 해당 코드가 없어 '변경 전'은 이전 기록에서만 불러온다
+//   금형온도 — 다색 호기는 고정측 · 회전판 · 이동측 (그 밖의 호기는 고정측 · 이동측 그대로)
+//   핫런너온도 — 다색 호기는 최대 80개·기본 70개 (그 밖의 호기는 최대 49개·기본 5개 그대로). MES 코드는 49번까지만 있다
 'use strict';
 (function () {
   var seq = function (n, from) { var a = []; for (var i = 0; i < n; i++) a.push((i + (from || 1)) + '차'); return a; };
@@ -15,7 +20,8 @@
   ['01', '02', '03', '04', '05', '62', '63', '64', '65', '66', '81', '68'].forEach(function (c, i) { hrEmc[(i + 1) + '번'] = c; });
   for (var i = 13; i <= 25; i++) hrEmc[i + '번'] = String(701 + (i - 13));
   for (var j = 26; j <= 49; j++) hrEmc[j + '번'] = String(715 + (j - 26));
-  var hrStages = []; for (var k = 1; k <= 49; k++) hrStages.push(k + '번');
+  var hrStages = []; for (var k = 1; k <= 80; k++) hrStages.push(k + '번');
+  var seqStages = []; for (var q = 1; q <= 15; q++) seqStages.push(q + '번');
 
   var P_UNITS = ['bar', 'MPa', 'kgf/cm²', '%', '미확인'];
 
@@ -30,9 +36,10 @@
   window.PARAMS = [
     // 사출은 현장에서 입력하는 순서대로: 사출압력 → 사출속도 → 사출위치 → 사출시간 (2026-11-18 사용자 요청)
     { key: 'injPress', rtl: true, per: 'screw', group: 'inj', ko: '사출압력', vi: 'Áp suất phun', units: P_UNITS, stages: seq(6), show: 4, emc: { '1차': '20', '2차': '21', '3차': '22', '4차': '23', '5차': '106', '6차': '107' } },
-    { key: 'injSpeed', rtl: true, per: 'screw', group: 'inj', ko: '사출속도', vi: 'Tốc độ phun', units: ['미확인', '%', 'mm/s'], stages: seq(7), max1: 6, show: 4, emc: { '1차': '11', '2차': '12', '3차': '13', '4차': '14', '5차': '104', '6차': '105' } },
-    { key: 'injPos', rtl: true, per: 'screw', group: 'inj', ko: '사출위치', vi: 'Vị trí phun', units: ['mm', '미확인'], stages: seq(7), max1: 6, show: 4, emc: { '1차': '83', '2차': '84', '3차': '85', '4차': '87', '5차': '88', '6차': '89' } },
+    { key: 'injSpeed', rtl: true, per: 'screw', group: 'inj', ko: '사출속도', vi: 'Tốc độ phun', units: ['미확인', '%', 'mm/s'], stages: seq(7), max1: 6, row: 7, show: 4, emc: { '1차': '11', '2차': '12', '3차': '13', '4차': '14', '5차': '104', '6차': '105' } },
+    { key: 'injPos', rtl: true, per: 'screw', group: 'inj', ko: '사출위치', vi: 'Vị trí phun', units: ['mm', '미확인'], stages: seq(7), max1: 6, row: 7, show: 4, emc: { '1차': '83', '2차': '84', '3차': '85', '4차': '87', '5차': '88', '6차': '89' } },
     { key: 'injTime', per: 'screw', group: 'inj', ko: '사출시간', vi: 'Thời gian phun', units: ['s'], stages: ['전체'], show: 1, emc: { '전체': '16' } },
+    { key: 'seqT', per: 'screw', group: 'inj', ko: '시퀀스 타임', vi: 'Thời gian tuần tự', units: ['s'], stages: seqStages, max1: 10, show: 6, showM: 10, emc: {} },
 
     { key: 'holdP', rtl: true, per: 'screw', group: 'hold', ko: '보압압력', vi: 'Áp suất giữ', units: P_UNITS, stages: seq(4), show: 2, emc: { '1차': '24', '2차': '25' } },
     { key: 'holdT', rtl: true, per: 'screw', group: 'hold', ko: '보압시간', vi: 'Thời gian giữ áp', units: ['s'], stages: seq(4), show: 2, emc: { '1차': '17' } },
@@ -45,8 +52,8 @@
     { key: 'cushion', per: 'screw', group: 'meter', ko: '쿠션량', vi: 'Lượng đệm', units: ['mm'], stages: ['전체'], show: 1, emc: { '전체': '30' } },
 
     { key: 'cylT', per: 'screw', group: 'temp', ko: '실린더온도', vi: 'Nhiệt độ xi lanh', units: ['℃'], stages: ['연장노즐', '노즐', '1', '2', '3', '4', '5', '6'], show: 5, emc: { '1': '06', '2': '07', '3': '08', '4': '09', '5': '10', '6': '101' } },
-    { key: 'hrT', per: 'mold', group: 'temp', ko: '핫런너온도', vi: 'Nhiệt độ hot runner', units: ['℃'], stages: hrStages, show: 5, emc: hrEmc },
-    { key: 'moldT', per: 'mold', group: 'temp', ko: '금형온도', vi: 'Nhiệt độ khuôn', units: ['℃'], stages: ['고정측', '이동측'], show: 2, emc: { '고정측': '26', '이동측': '27' } },
+    { key: 'hrT', per: 'mold', group: 'temp', ko: '핫런너온도', vi: 'Nhiệt độ hot runner', units: ['℃'], stages: hrStages, max1: 49, show: 5, showM: 70, emc: hrEmc },
+    { key: 'moldT', per: 'mold', group: 'temp', ko: '금형온도', vi: 'Nhiệt độ khuôn', units: ['℃'], stages: ['고정측', '회전판', '이동측'], multiOnly: ['회전판'], show: 2, showM: 3, emc: { '고정측': '26', '이동측': '27' } },
     { key: 'waterT', per: 'mold', group: 'temp', ko: '온수기온도', vi: 'Nhiệt độ máy nước nóng', units: ['℃'], stages: ['고정측', '이동측'], show: 2, emc: { '고정측': '29', '이동측': '28' } },
     { key: 'dryT', per: 'screw', group: 'temp', ko: '호퍼건조온도', vi: 'Nhiệt độ sấy phễu', units: ['℃'], stages: ['전체'], show: 1, emc: { '전체': '82' } },
     { key: 'oilT', group: 'temp', ko: '작동유온도', vi: 'Nhiệt độ dầu thủy lực', units: ['℃'], stages: ['전체'], show: 1, emc: {} },

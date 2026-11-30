@@ -43,7 +43,7 @@ window.LANG_ID = {
   '사출': 'Injeksi', '보압': 'Holding', '계량': 'Metering', '온도': 'Suhu', '시간': 'Waktu',
   // 다색 호기 묶음 (2026-11-21)
   '스크류': 'Screw', '#차 금형': 'Cetakan #', '공통': 'Umum', '다색 호기입니다. 위의 <b>스크류 · 금형 · 공통</b> 단추를 눌러 각각 따로 적어 주세요. 쓰지 않는 스크류는 비워 두면 됩니다.': 'Mesin multi-warna: isi terpisah untuk tiap screw · cetakan · umum. Kosongkan screw yang tidak dipakai.',
-  '사출속도': 'Kecepatan injeksi', '사출압력': 'Tekanan injeksi', '사출위치': 'Posisi injeksi', '사출시간': 'Waktu injeksi',
+  '사출속도': 'Kecepatan injeksi', '사출압력': 'Tekanan injeksi', '사출위치': 'Posisi injeksi', '사출시간': 'Waktu injeksi', '시퀀스 타임': 'Waktu sekuens',
   '보압압력': 'Tekanan holding', '보압시간': 'Waktu holding', '보압속도': 'Kecepatan holding', '보압절환위치': 'Posisi pindah holding (V-P)',
   '계량위치': 'Posisi metering', '계량속도': 'Kecepatan metering', '계량배압': 'Back pressure', '쿠션량': 'Cushion',
   '실린더온도': 'Suhu silinder', '핫런너온도': 'Suhu hot runner', '금형온도': 'Suhu cetakan', '온수기온도': 'Suhu mesin air panas', '호퍼건조온도': 'Suhu pengering hopper', '작동유온도': 'Suhu oli hidrolik',

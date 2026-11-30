@@ -470,7 +470,7 @@ const ACT = {
   history: el => historyModal(el.dataset.id),
   'mes-more': el => { $('#mes-tbl').classList.add('all'); el.remove(); },
   jump: el => { const t = $('#pg-' + el.dataset.g); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-  'add-stage': el => { const k = el.dataset.p, p = baseP(k); F.shown[k] = Math.min(p.stages.length, F.shown[k] + (p.key === 'hrT' ? 5 : 1)); const old = document.getElementById('pm-' + k); old.outerHTML = paramBlock(p, vsplit(k)[1]); },
+  'add-stage': el => { const k = el.dataset.p, p = baseP(k); F.shown[k] = Math.min(p.stages.length, shownOf(p, k) + (p.key === 'hrT' ? 5 : 1)); const old = document.getElementById('pm-' + k); old.outerHTML = paramBlock(p, vsplit(k)[1]); },
   // 다색 호기: 스크류 1·2·3 / 1차·2차 금형 / 공통 묶음 바꾸기 (입력한 값은 F.v 에 남아 있다)
   'unit-tab': el => { F.tab = el.dataset.t; renderParams(); const g = $('#gnav'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest' }); },
   'prefill-clear': () => { clearPrefill(); renderParams(); },
