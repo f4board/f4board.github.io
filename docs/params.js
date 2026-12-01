@@ -11,7 +11,8 @@
 // showM = 다색 호기에서 처음부터 펼쳐 보이는 칸 수 (없으면 show 와 같음). multiOnly = 다색 호기에서만 쓰는 단계. row = 넓은 화면에서 이 수까지는 한 줄에 놓음
 // 2026-11-30 사용자 요청:
 //   시퀀스 타임(seqT) 추가 — 사출 칸. 다색(1~4호기)은 최대 15개·기본 10개, 그 밖의 호기는 최대 10개·기본 6개. MES 작업조건에 해당 코드가 없어 '변경 전'은 이전 기록에서만 불러온다
-//   금형온도 — 다색 호기는 고정측 · 회전판 · 이동측 (그 밖의 호기는 고정측 · 이동측 그대로)
+//   온수기온도 — 다색 호기는 고정측 · 회전측 · 이동측 (그 밖의 호기는 고정측 · 이동측 그대로). 회전측은 MES 코드가 없다
+//     (처음에는 금형온도에 '회전판'을 넣었는데, 2026-12-01 사용자가 "금형온도가 아니라 온수기 온도를 고정측·회전측·이동측으로" 라고 바로잡음. 금형온도는 고정측 · 이동측 그대로)
 //   핫런너온도 — 다색 호기는 최대 80개·기본 70개 (그 밖의 호기는 최대 49개·기본 5개 그대로). MES 코드는 49번까지만 있다
 'use strict';
 (function () {
@@ -53,8 +54,8 @@
 
     { key: 'cylT', per: 'screw', group: 'temp', ko: '실린더온도', vi: 'Nhiệt độ xi lanh', units: ['℃'], stages: ['연장노즐', '노즐', '1', '2', '3', '4', '5', '6'], show: 5, emc: { '1': '06', '2': '07', '3': '08', '4': '09', '5': '10', '6': '101' } },
     { key: 'hrT', per: 'mold', group: 'temp', ko: '핫런너온도', vi: 'Nhiệt độ hot runner', units: ['℃'], stages: hrStages, max1: 49, show: 5, showM: 70, emc: hrEmc },
-    { key: 'moldT', per: 'mold', group: 'temp', ko: '금형온도', vi: 'Nhiệt độ khuôn', units: ['℃'], stages: ['고정측', '회전판', '이동측'], multiOnly: ['회전판'], show: 2, showM: 3, emc: { '고정측': '26', '이동측': '27' } },
-    { key: 'waterT', per: 'mold', group: 'temp', ko: '온수기온도', vi: 'Nhiệt độ máy nước nóng', units: ['℃'], stages: ['고정측', '이동측'], show: 2, emc: { '고정측': '29', '이동측': '28' } },
+    { key: 'moldT', per: 'mold', group: 'temp', ko: '금형온도', vi: 'Nhiệt độ khuôn', units: ['℃'], stages: ['고정측', '이동측'], show: 2, emc: { '고정측': '26', '이동측': '27' } },
+    { key: 'waterT', per: 'mold', group: 'temp', ko: '온수기온도', vi: 'Nhiệt độ máy nước nóng', units: ['℃'], stages: ['고정측', '회전측', '이동측'], multiOnly: ['회전측'], show: 2, showM: 3, emc: { '고정측': '29', '이동측': '28' } },
     { key: 'dryT', per: 'screw', group: 'temp', ko: '호퍼건조온도', vi: 'Nhiệt độ sấy phễu', units: ['℃'], stages: ['전체'], show: 1, emc: { '전체': '82' } },
     { key: 'oilT', group: 'temp', ko: '작동유온도', vi: 'Nhiệt độ dầu thủy lực', units: ['℃'], stages: ['전체'], show: 1, emc: {} },
 

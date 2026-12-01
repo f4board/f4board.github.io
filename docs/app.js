@@ -677,7 +677,7 @@ function paramBlock(p, u) {
   const vk = vkey(p, u || 1);
   const pv = F.v[vk], no = $('#f-mc') ? $('#f-mc').value : '';
   const has = k => { const c = pv.st[k]; return !!(c && (c.b || c.a)); };
-  // 이 호기에서 쓰는 단계: 다색 전용 단계(multiOnly — 금형온도 회전판)는 다색 호기에서만. 이미 값이 적힌 단계는 그대로 보여 준다
+  // 이 호기에서 쓰는 단계: 다색 전용 단계(multiOnly — 온수기온도 회전측)는 다색 호기에서만. 이미 값이 적힌 단계는 그대로 보여 준다
   const all = (p.multiOnly && !isMulti(no)) ? p.stages.filter(k => p.multiOnly.indexOf(k) < 0 || has(k)) : p.stages;
   // 단계 수 한도 (stMax). 이미 값이 적힌 단계는 한도를 넘어도 보여 준다 (다색 호기에서 적다가 호기를 바꾼 경우)
   let lim = Math.min(stMax(p, no), all.length); all.forEach((k, i) => { if (has(k) && i + 1 > lim) lim = i + 1; });
