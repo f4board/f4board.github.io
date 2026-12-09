@@ -172,8 +172,8 @@ const eqLine = no => {
 };
 const nScrew = no => { const e = EQ(no); const n = e ? (e.screws || []).filter(s => s.dia || s.stroke).length : 0; return Math.max(1, Math.min(UMAX.screw, n)); };
 const isMulti = no => nScrew(no) > 1;
-// 단계 수 한도: max1 이 있는 항목(사출속도·사출위치)은 다색 호기에서만 끝 단계(7차)까지, 그 밖의 호기는 max1 까지
-const stMax = (p, no) => (p.max1 && !isMulti(no)) ? Math.min(p.max1, p.stages.length) : p.stages.length;
+// 단계 수 한도: 호기별로 따로 정한 값(maxBy — 사출속도·사출위치 10·11호기 8차)이 먼저, 없으면 다색 호기는 maxM(없으면 끝까지), 그 밖의 호기는 max1(없으면 끝까지)
+const stMax = (p, no) => { const by = p.maxBy && p.maxBy[String(no)]; return Math.min(by || (isMulti(no) ? p.maxM : p.max1) || p.stages.length, p.stages.length); };
 // 처음부터 펼쳐 보이는 칸 수: 다색 호기는 showM (시퀀스 타임 10, 핫런너 70, 금형온도 3), 그 밖에는 show. 단계 추가를 눌렀거나 값이 있는 칸은 F.shown 으로 더 펼친다
 const defShow = (p, no) => (p.showM && isMulti(no)) ? p.showM : p.show;
 const shownOf = (p, vk) => Math.max(F.shown[vk] || 0, defShow(p, $('#f-mc') ? $('#f-mc').value : ''));
@@ -682,7 +682,7 @@ function paramBlock(p, u) {
   // 단계 수 한도 (stMax). 이미 값이 적힌 단계는 한도를 넘어도 보여 준다 (다색 호기에서 적다가 호기를 바꾼 경우)
   let lim = Math.min(stMax(p, no), all.length); all.forEach((k, i) => { if (has(k) && i + 1 > lim) lim = i + 1; });
   const n = Math.min(shownOf(p, vk), lim); const stages = all.slice(0, n);
-  const cols = p.row && F.cols >= 6 && n > F.cols && n <= p.row ? n : F.cols;   // 넓은 화면에서는 7차까지 한 줄에 놓는다 (사출속도·사출위치)
+  const cols = p.row && F.cols >= 6 && n > F.cols && n <= p.row ? n : F.cols;   // 넓은 화면에서는 row 칸(8차)까지 한 줄에 놓는다 (사출속도·사출위치)
   const single = p.stages.length === 1; let h = '<div class="pm" id="pm-' + vk + '" data-g="' + p.group + '"><div class="pm-h"><b>' + L(p.ko, p.vi) + '</b>' +
     (p.units.length > 1 ? '<select data-unit="' + vk + '" aria-label="' + p.ko + ' 단위">' + p.units.map(u => '<option' + (u === pv.unit ? ' selected' : '') + '>' + esc(u) + '</option>').join('') + '</select>' : '<span class="unit">' + esc(p.units[0]) + '</span>') + '</div>';
   for (let i = 0; i < stages.length; i += cols) {
