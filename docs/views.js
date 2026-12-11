@@ -586,9 +586,11 @@ document.addEventListener('keydown', ev => {
   else {
     const same = f => all.find(x => x.dataset.p === t.dataset.p && x.dataset.s === t.dataset.s && x.dataset.f === f);
     const keys = []; all.forEach(x => { if (keys.indexOf(x.dataset.p) < 0) keys.push(x.dataset.p); });
-    const pi = keys.indexOf(t.dataset.p), si = baseP(t.dataset.p).stages.indexOf(t.dataset.s);
-    // 위·아래 항목에서 같은 단계(없으면 마지막 단계) 칸
-    const other = (d, f) => { for (let j = pi + d; j >= 0 && j < keys.length; j += d) { const c = all.filter(x => x.dataset.p === keys[j] && x.dataset.f === f); if (c.length) { const want = baseP(keys[j]).stages[Math.min(si, c.length - 1)]; return c.find(x => x.dataset.s === want) || c[0]; } } return null; };
+    // 화면에 나온 칸을 단계 순서(1차 → …)로 세운 줄. 호기에 따라 안 쓰는 단계가 빠지므로(계량위치 4차(석백) 등) 단계 이름이 아니라 몇 번째 칸인지로 맞춘다
+    const cells = (pk, f) => { const st = baseP(pk).stages; return all.filter(x => x.dataset.p === pk && x.dataset.f === f).sort((a, b) => st.indexOf(a.dataset.s) - st.indexOf(b.dataset.s)); };
+    const pi = keys.indexOf(t.dataset.p), si = cells(t.dataset.p, t.dataset.f).indexOf(t);
+    // 위·아래 항목에서 같은 순번(없으면 마지막) 칸
+    const other = (d, f) => { for (let j = pi + d; j >= 0 && j < keys.length; j += d) { const c = cells(keys[j], f); if (c.length) return c[Math.min(Math.max(si, 0), c.length - 1)]; } return null; };
     if (k === 'ArrowDown') to = t.dataset.f === 'b' ? same('a') : other(1, 'b');
     else to = t.dataset.f === 'a' ? same('b') : other(-1, 'a');
   }

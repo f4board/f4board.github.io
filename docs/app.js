@@ -110,7 +110,7 @@ function applyBoot(d, cached) {
   S.boot = d;
   if (cached) S.isAdmin = false;
   else { S.isAdmin = !!d.isAdmin; if (!S.isAdmin && S.token) { S.token = ''; ls.set('adminToken', null); } }
-  applyLang();
+  applyLang(); normRecords();
 }
 async function loadBoot(ms) { const d = await api('GET', '/api/bootstrap', undefined, ms); applyBoot(d); OFF.put('boot', d); }
 // 표시 언어: 이 기기에서 직접 고른 값(localStorage lang2: 'ko' | 'vi' | 'id')이 있으면 그것, 없으면 [서버 설정]의 기본 표시 언어
@@ -124,7 +124,7 @@ const menuOrder = () => { const o = (stg().menuOrder || []).filter(k => VIEWS.so
 const menuViews = () => { const hide = stg().menuHide || []; return menuOrder().filter(k => hide.indexOf(k) < 0).map(k => VIEWS.find(v => v.key === k)); };
 const homeView = () => { const h = stg().homeView; return VIEWS.some(v => v.key === h) ? h : 'machines'; };
 const hmMin = (s, d) => { const m = /^(\d\d):(\d\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : d; };
-function applyRecords(d) { S.records = d.records || []; S.rev = d.rev; M.effCache.clear(); }
+function applyRecords(d) { S.records = d.records || []; S.rev = d.rev; normRecords(); M.effCache.clear(); }
 async function loadRecords(ms) { const d = await api('GET', '/api/records', undefined, ms); applyRecords(d); OFF.put('records', d); }
 function applyEffects(d) { S.effects = d.effects || {}; S.effStamp = d.stamp || ''; M.effCache.clear(); }
 async function loadEffects(ms) { const d = await api('GET', '/api/effects', undefined, ms); applyEffects(d); OFF.put('effects', d); }
@@ -176,6 +176,19 @@ const isMulti = no => nScrew(no) > 1;
 const stMax = (p, no) => { const by = p.maxBy && p.maxBy[String(no)]; return Math.min(by || (isMulti(no) ? p.maxM : p.max1) || p.stages.length, p.stages.length); };
 // 처음부터 펼쳐 보이는 칸 수: 다색 호기는 showM (시퀀스 타임 10, 핫런너 70, 금형온도 3), 그 밖에는 show. 단계 추가를 눌렀거나 값이 있는 칸은 F.shown 으로 더 펼친다
 const defShow = (p, no) => (p.showM && isMulti(no)) ? p.showM : p.show;
+// 이 호기에서 쓰지 않는 단계: 다색 전용(multiOnly — 온수기 회전측, 계량위치 4차(석백))은 일반 기계에서, 일반 기계 전용(singleOnly — 계량위치 4차·5차(석백))은 다색 호기에서 뺀다
+const stOff = (p, k, no) => { const m = isMulti(no); return !!((!m && p.multiOnly && p.multiOnly.indexOf(k) >= 0) || (m && p.singleOnly && p.singleOnly.indexOf(k) >= 0)); };
+// 일반 기계의 예전 단계 이름을 지금 이름으로 (alias1 — 계량위치 '4차(석백)' → '5차(석백)', 2026-12-11)
+const stAlias = (p, k, no) => (p && p.alias1 && p.alias1[k] && !isMulti(no)) ? p.alias1[k] : k;
+// 받은 기록 중 일반 기계 기록의 예전 단계 이름을 지금 이름으로 바꿔 읽는다 (화면에서만. 서버에 저장된 기록은 그대로이고, 그 기록을 수정해 저장하면 새 이름으로 저장된다)
+// 다색 여부를 설비정보로 가리므로 설비정보(bootstrap)를 받은 뒤에만 한다 → applyBoot · applyRecords 양쪽에서 부른다 (여러 번 불러도 결과는 같다)
+function normRecords() {
+  if (!S.boot || !S.boot.equip || !S.records) return;
+  S.records.forEach(r => {
+    const v = r.values || {}; if (isMulti(r.machine) || Object.keys(v).some(k => k.indexOf('@') > 0)) return;
+    Object.keys(v).forEach(key => { const p = P[key]; if (!p || !p.alias1) return; const st = (v[key] && v[key].stages) || []; st.forEach(s => { const to = p.alias1[s.k]; if (to && !st.some(x => x.k === to)) s.k = to; }); });
+  });
+}
 const shownOf = (p, vk) => Math.max(F.shown[vk] || 0, defShow(p, $('#f-mc') ? $('#f-mc').value : ''));
 const nUnit = (p, no) => p.per === 'screw' ? nScrew(no) : p.per === 'mold' ? (isMulti(no) ? UMAX.mold : 1) : 1;
 // 기록 한 건을 묶음(스크류 1·2·3, 1차·2차 금형, 공통)으로 나눈다. 다색 기록이 아니면 묶음 하나(이름 없음)
@@ -677,8 +690,8 @@ function paramBlock(p, u) {
   const vk = vkey(p, u || 1);
   const pv = F.v[vk], no = $('#f-mc') ? $('#f-mc').value : '';
   const has = k => { const c = pv.st[k]; return !!(c && (c.b || c.a)); };
-  // 이 호기에서 쓰는 단계: 다색 전용 단계(multiOnly — 온수기온도 회전측)는 다색 호기에서만. 이미 값이 적힌 단계는 그대로 보여 준다
-  const all = (p.multiOnly && !isMulti(no)) ? p.stages.filter(k => p.multiOnly.indexOf(k) < 0 || has(k)) : p.stages;
+  // 이 호기에서 쓰는 단계: 다색 전용 단계(multiOnly)는 다색 호기에서만, 일반 기계 전용 단계(singleOnly)는 일반 기계에서만 (stOff). 이미 값이 적힌 단계는 그대로 보여 준다
+  const all = (p.multiOnly || p.singleOnly) ? p.stages.filter(k => !stOff(p, k, no) || has(k)) : p.stages;
   // 단계 수 한도 (stMax). 이미 값이 적힌 단계는 한도를 넘어도 보여 준다 (다색 호기에서 적다가 호기를 바꾼 경우)
   let lim = Math.min(stMax(p, no), all.length); all.forEach((k, i) => { if (has(k) && i + 1 > lim) lim = i + 1; });
   const n = Math.min(shownOf(p, vk), lim); const stages = all.slice(0, n);
@@ -769,7 +782,7 @@ async function onMoldChange() {
   try {
     const d = await api('GET', '/api/mes/mold?code=' + encodeURIComponent(code)); if (!F || F.touched || normMold($('#f-mold').value) !== code || +$('#f-mc').value !== no) return;
     const c = (d.cond || []).find(x => +x.no === no); if (!c) return; let n = 0;
-    PARAMS.forEach(p => Object.keys(p.emc).forEach(k => { const val = c.values[p.emc[k]]; if (val == null || val === '' || +val === 0) return; F.v[p.key].st[k] = { b: num(val), a: '', pre: true }; n++; const i = p.stages.indexOf(k); if (i + 1 > F.shown[p.key]) F.shown[p.key] = i + 1; }));
+    PARAMS.forEach(p => Object.keys(p.emc).forEach(k0 => { const val = c.values[p.emc[k0]]; if (val == null || val === '' || +val === 0) return; const k = stAlias(p, k0, no); F.v[p.key].st[k] = { b: num(val), a: '', pre: true }; n++; const i = p.stages.indexOf(k); if (i + 1 > F.shown[p.key]) F.shown[p.key] = i + 1; }));
     if (n) { F.prefill = { type: 'mes', text: 'MES 사출조건등록 (' + String(c.at).slice(0, 16) + ' · ' + c.no + '호기) 값 ' + n + '개' }; renderParams(); }
   } catch (e) { }
 }
