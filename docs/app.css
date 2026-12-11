@@ -352,3 +352,13 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 .pre-note{text-align:right;margin:-4px 0 6px;font-size:.82rem}
 .bar-r{margin-left:auto;color:var(--mut);font-size:.84rem;white-space:nowrap} .bar-r b{color:var(--ink);font-variant-numeric:tabular-nums}
 .ph-big{text-align:center} .ph-big img{max-width:100%;max-height:70vh;border:1px solid var(--line);border-radius:4px}
+/* C/T 손실 현황 (넣어 보여 주는 화면) */
+.ct-frame{display:block;width:100%;height:calc(100vh - 64px);min-height:520px;border:0;margin-top:8px}
+
+/* brief (daily summary) */
+.brief-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.brief-day{border:1px solid var(--line);background:#fff;border-radius:16px;padding:5px 12px;font-size:.86rem;cursor:pointer;white-space:nowrap}
+.brief-day.on{background:var(--pri,#1f5fbf);border-color:var(--pri,#1f5fbf);color:#fff;font-weight:700}
+.brief-made{margin-left:auto;color:var(--mut);font-size:.82rem}
+.brief-frame{display:block;width:100%;height:calc(100vh - 150px);min-height:560px;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+.brief-empty{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:54px 20px;text-align:center;color:var(--mut)}

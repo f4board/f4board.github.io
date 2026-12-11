@@ -120,7 +120,7 @@ function applyLang() {
 }
 // [서버 설정]에서 정한 메뉴 순서·숨김·첫 화면
 const stg = () => (S.boot && S.boot.settings) || {};
-const menuOrder = () => { const o = (stg().menuOrder || []).filter(k => VIEWS.some(v => v.key === k)); VIEWS.forEach(v => { if (o.indexOf(v.key) < 0) o.push(v.key); }); return o; };
+const menuOrder = () => { const o = (stg().menuOrder || []).filter(k => VIEWS.some(v => v.key === k)); VIEWS.forEach((v, i) => { if (o.indexOf(v.key) < 0) o.splice(i ? o.indexOf(VIEWS[i - 1].key) + 1 : 0, 0, v.key); }); return o; };
 const menuViews = () => { const hide = stg().menuHide || []; return menuOrder().filter(k => hide.indexOf(k) < 0).map(k => VIEWS.find(v => v.key === k)); };
 const homeView = () => { const h = stg().homeView; return VIEWS.some(v => v.key === h) ? h : 'machines'; };
 const hmMin = (s, d) => { const m = /^(\d\d):(\d\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : d; };
@@ -259,10 +259,12 @@ const reasonL = r => { const x = REASONS.find(q => q.key === r.reason); return x
 // 메뉴 순서 (위쪽 메뉴 줄과 왼쪽 메뉴 공통). 맨 앞이 첫 화면
 const VIEWS = [
   { key: 'machines', ic: 'grid', ko: '사출기별 현황', short: '사출기별 현황', vi: 'Xem theo máy ép' },
+  { key: 'brief', ic: 'check', ko: '어제 요약', short: '어제 요약', vi: 'Tóm tắt hôm qua' },
   { key: 'list', ic: 'list', ko: '조건변경 기록', short: '조건변경 기록', vi: 'Lịch sử thay đổi thông số' },
   { key: 'engineers', ic: 'user', ko: '사출기사별 기록', short: '기사별 기록', vi: 'Bản ghi theo kỹ thuật viên' },
   { key: 'molds', ic: 'swap', ko: '동일 금형 기록', short: '동일 금형', vi: 'Bản ghi cùng khuôn' },
   { key: 'standard', ic: 'check', ko: '기준조건 후보', short: '기준조건 후보', vi: 'Thông số tham khảo' },
+  { key: 'ctloss', ic: 'refresh', ko: 'C/T 손실 현황', short: 'C/T 손실', vi: 'Tổn thất C/T' },
   { key: 'admin', ic: 'lock', ko: '관리자', short: '관리자', vi: 'Quản trị' },
   { key: 'settings', ic: 'gear', ko: '서버 설정', short: '서버 설정', vi: 'Cài đặt máy chủ' }
 ];
@@ -318,9 +320,20 @@ function pageHead(title, sub, extra) {
     '<button class="btn pri" data-act="new">' + ic('plus') + '<span>' + L('기록 등록', 'Thêm bản ghi') + '</span></button></div></div>';
 }
 
+// C/T 손실 현황 (2026-12-11 사용자 요청): 매일 아침 analysis\ct_loss.ps1 이 만든 화면(web\ct\)을 그대로 넣어 보여 준다. 숫자 계산은 그 스크립트가 한다
+function viewCtLoss() {
+  if (window.REMOTE) {
+    // 휴대폰 데이터로 여는 화면 (2026-12-11 사용자 요청): 화면 틀(ct/index.html)은 사이트에 있고, 자료는 로그인한 뒤 인터넷 DB 사본에서 받아 건넨다 (remote.js 의 ctState)
+    const st = window.REMOTE.ctState ? window.REMOTE.ctState(() => { if (S.view === 'ctloss') render(); }) : 'fail';
+    if (st !== 'ok') return '<div class="empty">' + (st === 'fail' ? L('C/T 손실 자료를 받지 못했습니다. 잠시 뒤 다시 시도합니다.', 'Chưa tải được dữ liệu tổn thất C/T. Sẽ thử lại sau.') : L('불러오는 중…')) + '</div>';
+    return '<iframe id="ct-frame" class="ct-frame" title="C/T 손실 현황" src="ct/index.html?v=' + encodeURIComponent(window.REMOTE.ver || '') + '&d=' + encodeURIComponent(window.REMOTE.ctStamp().replace(/\D/g, '')) + '"></iframe>';
+  }
+  return '<iframe id="ct-frame" class="ct-frame" title="C/T 손실 현황" src="/ct/index.html?d=' + today().replace(/-/g, '') + '"></iframe>';
+}
+
 function render() {
   renderShell();
-  const fn = { list: viewList, machines: viewMachines, engineers: viewEngineers, molds: viewMolds, standard: viewStandard, admin: viewAdmin, settings: viewSettings }[S.view] || viewMachines;
+  const fn = { brief: viewBrief, list: viewList, machines: viewMachines, engineers: viewEngineers, molds: viewMolds, standard: viewStandard, ctloss: viewCtLoss, admin: viewAdmin, settings: viewSettings }[S.view] || viewMachines;
   $('#main').innerHTML = fn();
   if (S.view === 'list') renderListBody();
 }
@@ -329,7 +342,9 @@ function softRender() {
   renderShell();
   const ae = document.activeElement; const typing = ae && $('#main').contains(ae) && /INPUT|SELECT|TEXTAREA/.test(ae.tagName);
   if (S.view === 'list') { renderListBody(); return; }
-  if (S.view === 'settings' && S.isAdmin) return;   // 설정을 고치는 중에 화면이 다시 그려져 입력한 값이 사라지지 않게
+  if (S.view === 'settings' && S.isAdmin) return;
+  if (S.view === 'brief') return;   // 어제 요약(넣어 둔 화면)이 5초마다 다시 열리지 않게
+  if (S.view === 'ctloss' && $('#ct-frame')) return;   // 넣어 둔 C/T 손실 화면이 5초마다 다시 열리지 않게   // 설정을 고치는 중에 화면이 다시 그려져 입력한 값이 사라지지 않게
   if (!typing) render();
 }
 

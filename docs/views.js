@@ -759,3 +759,35 @@ function reopenForm() {
   document.addEventListener('visibilitychange', wake);
   ['online', 'focus', 'pageshow'].forEach(ev => window.addEventListener(ev, wake));
 })();
+
+// ───────── 어제 요약 (일일 브리핑: analysis\daily_brief.ps1 이 web\brief\ 에 만들어 둔 장을 보여 준다) ─────────
+function briefLoad() {
+  S.brief.at = Date.now();
+  fetch('/brief/index.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : { days: [] }).catch(() => ({ days: [] })).then(j => {
+    S.brief.days = (j && j.days) || [];
+    if (!S.brief.days.some(d => d.date === S.brief.date)) {
+      const y = new Date(); y.setDate(y.getDate() - 1); const yd = ymd(y);
+      S.brief.date = S.brief.days.some(d => d.date === yd) ? yd : (S.brief.days[0] ? S.brief.days[0].date : '');
+    }
+    if (S.view === 'brief') render();
+  });
+}
+function viewBrief() {
+  if (!S.brief) S.brief = { days: null, date: '', at: 0 };
+  const b = S.brief;
+  if (Date.now() - b.at > 60000) briefLoad();
+  const head = pageHead(L('어제 요약', 'Tóm tắt hôm qua'), L('전일 생산 · 불량 · C/T · 비가동 요약 (매일 08:10 · 18:40 자동 작성)'));
+  if (!b.days) return head + '<div class="brief-empty">' + L('불러오는 중…') + '</div>';
+  const cur = b.days.find(d => d.date === b.date);
+  if (!cur) return head + '<div class="brief-empty">' + L('아직 만들어진 요약이 없습니다.') + '</div>';
+  const wd = ['일', '월', '화', '수', '목', '금', '토'];
+  let src = '/brief/' + cur.date + '.html?t=' + encodeURIComponent(cur.made);
+  // 휴대폰 데이터로 여는 화면 (2026-12-11 사용자 요청): 요약 장을 인터넷 DB 사본에서 받아 온다 (remote.js 의 briefUrl → 받은 장의 주소, 받는 중이면 '', 못 받았으면 null)
+  if (window.REMOTE) src = window.REMOTE.briefUrl ? window.REMOTE.briefUrl(cur.date, cur.made, () => { if (S.view === 'brief') render(); }) : null;
+  const bar = '<div class="brief-bar">' + b.days.slice(0, 10).map(d =>
+    '<button class="brief-day' + (d.date === b.date ? ' on' : '') + '" data-brief="' + d.date + '">' + d.date.slice(5) + ' (' + wd[new Date(d.date + 'T00:00:00').getDay()] + ')</button>').join('') +
+    '<span class="brief-made">' + L('작성') + ' ' + esc(cur.made) + '</span>' + (src ? '<a class="btn" href="' + src + '" target="_blank" rel="noopener">' + L('새 창으로 열기') + '</a>' : '') + '</div>';
+  if (!src) return head + bar + '<div class="brief-empty">' + (src === null ? L('요약을 받지 못했습니다. 날짜를 다시 눌러 주세요.', 'Chưa tải được bản tóm tắt. Hãy bấm lại ngày.') : L('불러오는 중…')) + '</div>';
+  return head + bar + '<iframe class="brief-frame" src="' + src + '" title="일일 브리핑"></iframe>';
+}
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-brief]'); if (!t || !S.brief) return; S.brief.date = t.getAttribute('data-brief'); render(); });

@@ -71,7 +71,7 @@
     // 이 기기에 보관해 둔 자료도 같이 지운다 (같이 쓰는 휴대폰·PC)
     try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('off.') === 0) localStorage.removeItem(k); }); } catch (e) { }
     var done = function () { saveAuth(null); location.reload(); };
-    try { if (window.caches) { caches.delete(PH_CACHE).then(done, done); return; } } catch (e) { }   // 받아 둔 제품 사진도 지운다
+    try { if (window.caches) { Promise.all([caches.delete(PH_CACHE), caches.delete(DOC_CACHE)]).then(done, done); return; } } catch (e) { }   // 받아 둔 제품 사진, 어제 요약·C/T 손실 자료도 지운다
     done();
   }
 
@@ -175,6 +175,56 @@
     return URL.createObjectURL(blob);
   }
 
+  // ───────── 어제 요약 · C/T 손실 현황 (2026-12-11 사용자 요청) ─────────
+  // 사내 PC가 매일 만들어 두는 두 화면의 자료를 중계 프로그램이 사본(snap)에 올려 둔다:
+  //   'brief:index' 날짜 목록, 'brief:날짜' 그날 요약 장(html), 'ct:data' C/T 손실 자료(JSON). stamp = 만든 시각
+  // 큰 자료라 메뉴를 열 때만 받고, 받은 것은 이 기기에 보관해(Cache API) 만든 시각이 바뀌기 전에는 다시 받지 않는다 (로그아웃하면 지운다)
+  var DOC_CACHE = 'rm-doc-1';
+  async function bigDoc(key, want) {   // want = 알고 있는 만든 시각 (모르면 null → 먼저 시각만 물어본다)
+    var cache = null, ck = 'doc/' + encodeURIComponent(key), q = encodeURIComponent(key);
+    if (want == null) { var s = await sb('snap?select=stamp&key=eq.' + q, { ms: 15000 }); if (!s || !s[0]) throw new Error('none'); want = String(s[0].stamp); }
+    try {
+      if (window.caches) { cache = await caches.open(DOC_CACHE); var hit = await cache.match(ck); if (hit && hit.headers.get('x-stamp') === encodeURIComponent(want)) return { stamp: want, text: await unpack(await hit.text()) }; }
+    } catch (e) { }
+    var rows = await sb('snap?select=body,stamp&key=eq.' + q, { ms: 90000 });
+    if (!rows || !rows[0] || !rows[0].body) throw new Error('none');
+    try { if (cache) await cache.put(ck, new Response(rows[0].body, { headers: { 'Content-Type': 'text/plain', 'x-stamp': encodeURIComponent(String(rows[0].stamp)) } })); } catch (e) { }
+    return { stamp: String(rows[0].stamp), text: await unpack(rows[0].body) };
+  }
+  // 어제 요약: 날짜 목록 (화면이 /brief/index.json 을 읽을 때 대신 답한다)
+  async function briefIndex() {
+    if (!auth) { showLogin(); throw new Error('login'); }
+    try { var rows = await sb('snap?select=body&key=eq.' + encodeURIComponent('brief:index'), { ms: 15000 }); return jsonText(rows && rows[0] && rows[0].body ? await unpack(rows[0].body) : '{"days":[]}'); }
+    catch (e) { return json({ days: [] }); }
+  }
+  // 어제 요약: 그날 장. views.js 가 부른다 → 받은 장이면 그 주소(blob), 받는 중이면 '', 못 받았으면 null. 다 받으면(또는 실패하면) cb 로 알려 준다
+  var brUrl = {}, brWait = {}, brFail = {};
+  C.briefUrl = function (date, made, cb) {
+    var k = date + '|' + made; if (brUrl[k]) return brUrl[k];
+    if (brFail[k] && Date.now() - brFail[k] < 30000) return null;
+    if (!brWait[k]) {
+      brWait[k] = 1;
+      bigDoc('brief:' + date, made).then(function (d) { brUrl[k] = URL.createObjectURL(new Blob([d.text], { type: 'text/html;charset=utf-8' })); delete brFail[k]; }, function () { brFail[k] = Date.now(); })
+        .then(function () { delete brWait[k]; if (cb) cb(); });
+    }
+    return '';
+  };
+  // C/T 손실 현황: app.js 가 부른다 → 'ok'(C.ctData 에 자료 있음) / 'load'(받는 중) / 'fail'(못 받음, 30초 뒤 다시 시도).
+  // 화면 틀(ct/index.html)은 사이트에 있고 자료만 여기서 건넨다 (그 틀의 ct_data.js 가 부모 창의 REMOTE.ctData 를 읽는다). 받은 지 30분이 지났으면 만든 시각이 바뀌었는지 다시 본다
+  var ct = { st: 'none', stamp: '', at: 0, busy: false };
+  C.ctData = null;
+  C.ctStamp = function () { return ct.stamp; };
+  C.ctState = function (cb) {
+    var due = ct.st === 'ok' ? Date.now() - ct.at > 1800000 : (ct.st !== 'fail' || Date.now() - ct.at > 30000);
+    if (due && !ct.busy) {
+      ct.busy = true; if (!C.ctData) ct.st = 'load';
+      var before = ct.st + '|' + ct.stamp;
+      bigDoc('ct:data', null).then(function (d) { if (d.stamp !== ct.stamp || !C.ctData) { C.ctData = JSON.parse(d.text); ct.stamp = d.stamp; } ct.st = 'ok'; }, function () { if (!C.ctData) ct.st = 'fail'; })
+        .then(function () { ct.at = Date.now(); ct.busy = false; if (cb && before !== ct.st + '|' + ct.stamp) cb(); });
+    }
+    return ct.st;
+  };
+
   // 사이트 파일이 새로 올라왔는지 (5분에 한 번). 화면이 이 값과 자기 판 번호를 비교해 스스로 새로 받는다
   var verNow = C.ver || '', verAt = 0;
   async function siteVer() {
@@ -233,6 +283,7 @@
   window.fetch = function (input, init) {
     var url = typeof input === 'string' ? input : (input && input.url) || '';
     if (url === '/') return realFetch('./', init);
+    if (url.indexOf('/brief/index.json') === 0) return briefIndex();   // 어제 요약의 날짜 목록은 사본에서
     if (url.indexOf('/api/') !== 0) return realFetch(input, init);
     return handle(url, init || {});
   };

@@ -14,7 +14,7 @@ window.LANG_VI = {
 window.LANG_ID = {
   // 메뉴
   '조건변경 기록': 'Riwayat perubahan kondisi', '사출기별 현황': 'Status per mesin', '사출기사별 기록': 'Catatan per teknisi', '기사별 기록': 'Catatan per teknisi',
-  '동일 금형 기록': 'Catatan cetakan yang sama', '동일 금형': 'Cetakan sama', '기준조건 후보': 'Kandidat kondisi standar', '관리자': 'Admin',
+  '동일 금형 기록': 'Catatan cetakan yang sama', '동일 금형': 'Cetakan sama', '기준조건 후보': 'Kandidat kondisi standar', '어제 요약': 'Ringkasan kemarin', '새 창으로 열기': 'Buka di jendela baru', '아직 만들어진 요약이 없습니다.': 'Belum ada ringkasan.', '불러오는 중…': 'Memuat…', '요약을 받지 못했습니다. 날짜를 다시 눌러 주세요.': 'Ringkasan gagal dimuat. Tekan tanggalnya lagi.', 'C/T 손실 자료를 받지 못했습니다. 잠시 뒤 다시 시도합니다.': 'Data kerugian C/T gagal dimuat. Akan dicoba lagi.', '작성': 'Dibuat', 'C/T 손실 현황': 'Kerugian C/T', 'C/T 손실': 'Kerugian C/T', '관리자': 'Admin',
   '불량 알림': 'Peringatan cacat', '서버 설정': 'Pengaturan server','LR · 주야간 차이': 'Selisih LH/RH · shift', '전체 기록': 'Semua catatan', '오늘 등록': 'Dicatat hari ini', '가동 중': 'Sedang jalan', '현재 금형 기록 없음': 'Cetakan saat ini belum dicatat',
   // 공통 버튼·상태
   '기록 등록': 'Tambah catatan', '새로고침': 'Muat ulang', '취소': 'Batal', '새 기록 저장': 'Simpan catatan baru', '수정 내용 저장': 'Simpan perubahan', '기록 수정': 'Ubah catatan',
