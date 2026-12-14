@@ -12,6 +12,7 @@
 //   2026-12-09 사용자 요청 "10호기, 11호기는 사출속도·거리 입력란 8개 필요 (지금은 추가해도 6단계)" → 사출속도·사출위치를 10·11호기(WINTEC T-WIN 6500)만 8차까지.
 //   다색 1~4호기는 7차, 그 밖의 호기는 6차 그대로. MES 작업조건 코드는 6차까지만 있어 7·8차는 MES 값을 불러오지 못한다
 //   2026-12-14 사용자 요청 "다색 1,2,3,4호기 사출속도·거리 입력란 7개 → 9개" → 사출속도·사출위치를 다색 1~4호기만 9차까지 (10·11호기 8차, 그 밖의 호기 6차 그대로). 7~9차는 MES 값을 불러오지 못한다
+//   같은 날 사용자가 "보니까 12번까지 늘려야겠다" 고 해서 다색 1~4호기를 12차까지로 다시 늘림 (7~12차는 MES 값을 불러오지 못한다). 10칸 이상이면 묶음을 화면 폭 전체로 넓혀 한 줄에 놓는다 (app.js paramBlock, app.css .pm.wide)
 // showM = 다색 호기에서 처음부터 펼쳐 보이는 칸 수 (없으면 show 와 같음). multiOnly = 다색 호기에서만 쓰는 단계. row = 넓은 화면에서 이 수까지는 한 줄에 놓음
 // singleOnly = 다색이 아닌 호기(일반 기계)에서만 쓰는 단계. alias1 = 일반 기계의 예전 단계 이름 → 지금 이름 (기록을 읽을 때 화면에서만 바꿔 읽고, 저장된 파일은 그대로 둔다)
 //   2026-12-11 사용자 요청 "일반기계에서 계량위치 칸수를 1,2,3,4(석백) → 1,2,3,4,5(석백)" → 일반 기계는 1차·2차·3차·4차·5차(석백), 다색 1~4호기는 1차·2차·3차·4차(석백) 그대로.
@@ -44,8 +45,8 @@
   window.PARAMS = [
     // 사출은 현장에서 입력하는 순서대로: 사출압력 → 사출속도 → 사출위치 → 사출시간 (2026-11-18 사용자 요청)
     { key: 'injPress', rtl: true, per: 'screw', group: 'inj', ko: '사출압력', vi: 'Áp suất phun', units: P_UNITS, stages: seq(6), show: 4, emc: { '1차': '20', '2차': '21', '3차': '22', '4차': '23', '5차': '106', '6차': '107' } },
-    { key: 'injSpeed', rtl: true, per: 'screw', group: 'inj', ko: '사출속도', vi: 'Tốc độ phun', units: ['미확인', '%', 'mm/s'], stages: seq(9), max1: 6, maxM: 9, maxBy: { '10': 8, '11': 8 }, row: 9, show: 4, emc: { '1차': '11', '2차': '12', '3차': '13', '4차': '14', '5차': '104', '6차': '105' } },
-    { key: 'injPos', rtl: true, per: 'screw', group: 'inj', ko: '사출위치', vi: 'Vị trí phun', units: ['mm', '미확인'], stages: seq(9), max1: 6, maxM: 9, maxBy: { '10': 8, '11': 8 }, row: 9, show: 4, emc: { '1차': '83', '2차': '84', '3차': '85', '4차': '87', '5차': '88', '6차': '89' } },
+    { key: 'injSpeed', rtl: true, per: 'screw', group: 'inj', ko: '사출속도', vi: 'Tốc độ phun', units: ['미확인', '%', 'mm/s'], stages: seq(12), max1: 6, maxM: 12, maxBy: { '10': 8, '11': 8 }, row: 12, show: 4, emc: { '1차': '11', '2차': '12', '3차': '13', '4차': '14', '5차': '104', '6차': '105' } },
+    { key: 'injPos', rtl: true, per: 'screw', group: 'inj', ko: '사출위치', vi: 'Vị trí phun', units: ['mm', '미확인'], stages: seq(12), max1: 6, maxM: 12, maxBy: { '10': 8, '11': 8 }, row: 12, show: 4, emc: { '1차': '83', '2차': '84', '3차': '85', '4차': '87', '5차': '88', '6차': '89' } },
     { key: 'injTime', per: 'screw', group: 'inj', ko: '사출시간', vi: 'Thời gian phun', units: ['s'], stages: ['전체'], show: 1, emc: { '전체': '16' } },
     { key: 'seqT', per: 'screw', group: 'inj', ko: '시퀀스 타임', vi: 'Thời gian tuần tự', units: ['s'], stages: seqStages, max1: 10, show: 6, showM: 10, emc: {} },
 

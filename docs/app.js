@@ -710,14 +710,14 @@ function paramBlock(p, u) {
   // 단계 수 한도 (stMax). 이미 값이 적힌 단계는 한도를 넘어도 보여 준다 (다색 호기에서 적다가 호기를 바꾼 경우)
   let lim = Math.min(stMax(p, no), all.length); all.forEach((k, i) => { if (has(k) && i + 1 > lim) lim = i + 1; });
   const n = Math.min(shownOf(p, vk), lim); const stages = all.slice(0, n);
-  const cols = p.row && F.cols >= 6 && n > F.cols && n <= p.row ? n : F.cols;   // 넓은 화면에서는 row 칸(9차)까지 한 줄에 놓는다 (사출속도·사출위치)
-  const tight = cols > 8;   // 한 줄에 9칸 이상이면 칸이 좁아지므로 좁은 화면에서는 글자를 조금 줄인다 (app.css .pm.cq)
-  const single = p.stages.length === 1; let h = '<div class="pm' + (tight ? ' cq' : '') + '" id="pm-' + vk + '" data-g="' + p.group + '"><div class="pm-h"><b>' + L(p.ko, p.vi) + '</b>' +
+  const cols = p.row && F.cols >= 6 && n > F.cols && n <= p.row ? n : F.cols;   // 넓은 화면에서는 row 칸(12차)까지 한 줄에 놓는다 (사출속도·사출위치)
+  const tight = cols > 8, wide = cols > 9;   // 한 줄에 9칸 이상이면 칸이 좁아지므로 좁은 화면에서는 글자를 조금 줄이고 (app.css .pm.cq), 10칸 이상이면 묶음을 폭 전체로 넓힌다 (.pm.wide)
+  const single = p.stages.length === 1; let h = '<div class="pm' + (tight ? ' cq' : '') + (wide ? ' wide' : '') + '" id="pm-' + vk + '" data-g="' + p.group + '"><div class="pm-h"><b>' + L(p.ko, p.vi) + '</b>' +
     (p.units.length > 1 ? '<select data-unit="' + vk + '" aria-label="' + p.ko + ' 단위">' + p.units.map(u => '<option' + (u === pv.unit ? ' selected' : '') + '>' + esc(u) + '</option>').join('') + '</select>' : '<span class="unit">' + esc(p.units[0]) + '</span>') + '</div>';
   for (let i = 0; i < stages.length; i += cols) {
     const ch = stOrd(p, stages.slice(i, i + cols));
     const fill = (!single && cols - ch.length) ? '<span style="grid-column:span ' + (cols - ch.length) + '"></span>' : '';
-    h += '<div class="pm-g' + (tight ? ' tight' : '') + '" style="--n:' + (single ? 1 : cols) + '">' + (single ? '' : '<span></span>' + (p.rtl ? fill : '') + ch.map(k => '<span class="pm-k">' + esc(k) + '</span>').join('') + (p.rtl ? '' : fill));
+    h += '<div class="pm-g' + (tight ? ' tight t' + cols : '') + '" style="--n:' + (single ? 1 : cols) + '">' + (single ? '' : '<span></span>' + (p.rtl ? fill : '') + ch.map(k => '<span class="pm-k">' + esc(k) + '</span>').join('') + (p.rtl ? '' : fill));
     ['b', 'a'].forEach(f => {
       h += '<span class="pm-l ' + f + '">' + (f === 'b' ? L('변경 전', 'Trước') : L('변경 후', 'Sau')) + '</span>' + (p.rtl ? fill : '') + ch.map(k => { const c = pv.st[k] || {}; return '<input class="pv ' + f + (c.pre && f === 'b' ? ' pre' : '') + '" inputmode="decimal" maxlength="30" data-p="' + vk + '" data-s="' + esc(k) + '" data-f="' + f + '" value="' + esc(c[f] || '') + '" aria-label="' + esc(p.ko + ' ' + k + (f === 'b' ? ' 변경 전' : ' 변경 후')) + '">'; }).join('') + (p.rtl ? '' : fill);
     });
