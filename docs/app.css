@@ -200,6 +200,9 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 .pm-g{display:grid;grid-template-columns:56px repeat(var(--n),minmax(0,1fr));gap:4px;align-items:center;margin-bottom:6px}
 .pm-k{text-align:center;font-size:.76rem;color:var(--mut);font-weight:600} .pm-l{font-size:.78rem;font-weight:700} .pm-l.b{color:var(--mut)} .pm-l.a{color:var(--pri-d)} .pm-l .vi{font-size:.85em}
 .pv{width:100%;min-width:0;min-height:36px;border:1px solid #c5cdd8;border-radius:3px;text-align:center;padding:4px 2px;font-variant-numeric:tabular-nums;background:#fff}
+/* 한 줄에 9칸 이상(다색 호기 사출속도·사출위치 9차)인데 묶음 폭이 좁으면 글자를 조금 줄여 5자리 값(250.5)이 잘리지 않게 한다 */
+.pm.cq{container-type:inline-size}
+@container (max-width:500px){.pm-g.tight{gap:3px} .pm-g.tight .pv{font-size:13px;padding:4px 0;letter-spacing:-.2px}}
 .pv.b{background:#f3f5f8} .pv.b.pre{color:#4a5876;font-style:italic} .pv.a{border-color:#8fb4ee;font-weight:700}
 .prefill{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-radius:var(--r);padding:9px 12px;margin-bottom:10px;font-size:.88rem;background:var(--ok-bg);color:#0c5c41;border:1px solid #bfe6d4} .prefill.mes{background:#eef4ff;color:#1c3f8a;border-color:var(--pri-line)} .prefill span{flex:1;min-width:200px}
 .form-err{background:var(--bad-bg);color:var(--bad);border:1px solid #f5c6c2;border-radius:var(--r);padding:10px 12px;font-weight:600;margin-top:6px}
