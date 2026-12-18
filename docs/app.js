@@ -782,25 +782,16 @@ async function onMoldChange() {
   if (F.mode !== 'new' || F.touched) return;
   clearPrefill();
   if (!code) { renderParams(); return; }
-  // [변경 전] 칸에 불러오는 값 (2026-11-18 사용자 지시):
-  //  (1) 이 호기 + 이 금형으로 등록된 기록이 한 번이라도 있으면 → 가장 최근 기록의 조건
-  //  (2) 없으면 → MES 사출조건등록에서 이 호기에 이 금형으로 찍은 조건
-  //  (3) 그것도 없으면 → 빈칸 (다른 호기의 조건은 가져오지 않는다)
+  // [변경 전] 칸에 불러오는 값 (2026-12-18 사용자 지시 "우리 서버에 등록되지 않은 금형은 변경 전을 가져오지 않게, 한 번이라도 등록된 경우에는 등록된 제일 마지막 조건을"):
+  //  (1) 이 호기 + 이 금형으로 관리판에 등록된 기록이 한 번이라도 있으면 → 가장 최근 기록의 조건
+  //  (2) 없으면 → 빈칸. MES 사출조건등록 값은 더 이상 불러오지 않는다 (2026-11-18 ~ 12-18 에는 불러왔음). 다른 호기의 조건도 가져오지 않는다 (2026-11-18 사용자 지시 그대로)
   const no = +$('#f-mc').value;
   const src = no ? S.records.filter(r => r.mold === code && +r.machine === no && valueCount(r) > 0).sort(byNewest)[0] : null;
   if (src) {
     finalVals(src).forEach((x, k) => { const pk = k.split('|'); const pv = F.v[pk[0]]; if (!pv) return; pv.st[pk[1]] = { b: x.v, a: '', pre: true }; if (x.unit) pv.unit = x.unit; const i = baseP(pk[0]).stages.indexOf(pk[1]); if (i + 1 > F.shown[pk[0]]) F.shown[pk[0]] = i + 1; });
     F.prefill = { type: 'rec', text: '이전 기록 (' + src.date + ' ' + src.time + ' · ' + src.machine + '호기 · ' + src.engineer + ') 의 조건' };
-    renderParams(); return;
   }
   renderParams();
-  if (!no) return;
-  try {
-    const d = await api('GET', '/api/mes/mold?code=' + encodeURIComponent(code)); if (!F || F.touched || normMold($('#f-mold').value) !== code || +$('#f-mc').value !== no) return;
-    const c = (d.cond || []).find(x => +x.no === no); if (!c) return; let n = 0;
-    PARAMS.forEach(p => Object.keys(p.emc).forEach(k0 => { const val = c.values[p.emc[k0]]; if (val == null || val === '' || +val === 0) return; const k = stAlias(p, k0, no); F.v[p.key].st[k] = { b: num(val), a: '', pre: true }; n++; const i = p.stages.indexOf(k); if (i + 1 > F.shown[p.key]) F.shown[p.key] = i + 1; }));
-    if (n) { F.prefill = { type: 'mes', text: 'MES 사출조건등록 (' + String(c.at).slice(0, 16) + ' · ' + c.no + '호기) 값 ' + n + '개' }; renderParams(); }
-  } catch (e) { }
 }
 function collectForm() {
   const dt = $('#f-dt').value; let eng = $('#f-eng').value; if (eng === '__new') eng = $('#f-eng-new').value.trim();
