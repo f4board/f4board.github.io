@@ -49,9 +49,11 @@ function realPair(s) {
 // 톤수 앞에 붙이는 메이커 이름 (설비정보의 메이커 값). 영문으로 적힌 것은 현장에서 부르는 한글 이름으로, 그 밖의 값은 적힌 그대로
 const MAKER_KO = { WOOJIN: '우진', ENGEL: '엥겔', WINTEC: '윈텍' };
 const makerKo = m => { m = String(m || '').trim(); return MAKER_KO[m.toUpperCase()] || m; };
+const isPq = i => i.state !== 'idle' && !!(i.b && i.b.pq && M.pq && M.pq.cut > 0);
+function pqNote() { const p = M.pq || {}; return 'PQ 대상 품목 = ' + (p.from && p.to ? p.from.slice(2, 4) + '년 ' + +p.from.slice(5, 7) + '월 ~ ' + (p.to.slice(0, 4) === p.from.slice(0, 4) ? '' : p.to.slice(2, 4) + '년 ') + +p.to.slice(5, 7) + '월 ' : '') + '4공장 사출 생산수량이 많은 순으로 누적 ' + (+p.cut) + '%까지의 품목 (' + fmtN(p.n) + '개 / 전체 ' + fmtN(p.all) + '개)'; }
 function boardTile(i) {
   const r = i.recs[0], c = i.cur, b = i.b, no = i.m.no, al = M.alertsByNo.get(no) || [], cd = (S.mes && S.mes.cmpDays) || 7, e = EQ(no);
-  const live = i.state !== 'idle';
+  const live = i.state !== 'idle', pq = live && b.pq && M.pq && M.pq.cut > 0;
   const stTxt = i.state === 'run' ? L('가동 중') : i.state === 'stop' ? esc(b.stop || '비가동') + (b.stopAt ? ' <small>' + esc(b.stopAt.slice(11, 16)) + '~</small>' : '') : i.state === 'end' ? L('작업 종료') : L('작업 없음');
   let name = live ? b.sides[0][1] : (c && (moldName(c.mold) || c.item)) || '';
   if (live && b.sides.some(s => s[0] === 'LH') && b.sides.some(s => s[0] === 'RH')) name = name.replace(/(^|[^A-Za-z0-9])LH(?![A-Za-z0-9])/, '$1LH/RH');
@@ -65,7 +67,7 @@ function boardTile(i) {
     '<span class="bt-mw" title="금형 ' + esc((c && c.mold) || '—') + (live && men ? ' · 작업자 ' + esc(men) : '') + '">' + (c && c.mold ? '<strong>' + esc(c.mold) + '</strong>' + (live ? (men ? ' · ' + esc(men) : '') : c.start ? ' <small>(최근 ' + esc(String(c.start).slice(5, 10)) + ')</small>' : '') : '&nbsp;') + '</span></span><em class="bt-st"' + (i.state === 'idle' ? ' title="MES에 오늘·어제 시작한 작업이 없습니다"' : '') + '>' + stTxt + '</em>' + (r ? pill(r.status) : '') +
     (S.isAdmin ? '<button class="xbtn" data-act="eq-edit" data-no="' + no + '" title="설비정보 수정 (관리자)" aria-label="설비정보 수정">' + ic('edit') + '</button>' : '') + '</div>' +
     '<div class="bt-in">' +
-    (c && c.mold ? '<p class="bt-nm" title="' + esc(name) + '">' + esc(name || '—') + '</p>' + (live ? '<p class="bt-mat" title="' + esc(c.material) + '">' + L('원재료') + ' · ' + esc(c.material || '—') + '</p>' : '') : '<p class="bt-nm mut">MES 실적 없음</p>') +
+    (c && c.mold ? '<p class="bt-nm" title="' + esc(name) + '">' + (pq ? '<em class="pqt" title="' + esc(pqNote()) + '">PQ대상</em>' : '') + esc(name || '—') + '</p>' + (live ? '<p class="bt-mat" title="' + esc(c.material) + '">' + L('원재료') + ' · ' + esc(c.material || '—') + '</p>' : '') : '<p class="bt-nm mut">MES 실적 없음</p>') +
     al.slice().sort((p, q) => (q.cur ? 1 : 0) - (p.cur ? 1 : 0)).slice(0, 2).map(a => alarmLine(a, c && c.mold)).join('') +
     (live ? '<div class="bt-body">' + boardTable(b) + photo + '</div>' : '') +
     '<div class="bt-x">' +
@@ -84,18 +86,20 @@ function viewMachines() {
   const nRun = infos.filter(i => i.state === 'run').length, nStop = infos.filter(i => i.state === 'stop').length, nMiss = infos.filter(i => i.running && i.hasRec === false).length;
   const nAlarm = infos.filter(i => M.alertsByNo.has(i.m.no)).length, nGap = infos.filter(i => i.gap).length;
   const ctSlow = i => i.running && i.ct && i.ct.flag === 'slow', nCt = infos.filter(ctSlow).length, ctLim = +stg().ctDiff || 10;
-  const show = infos.filter(i => S.mcFilter === 'run' ? i.state === 'run' : S.mcFilter === 'stop' ? i.state === 'stop' : S.mcFilter === 'miss' ? (i.running && i.hasRec === false) : S.mcFilter === 'alarm' ? M.alertsByNo.has(i.m.no) : S.mcFilter === 'gap' ? !!i.gap : S.mcFilter === 'ct' ? ctSlow(i) : true);
+  const pqOn = !!(M.pq && M.pq.cut > 0 && M.pq.all > 0), nPq = infos.filter(isPq).length;
+  if (S.mcFilter === 'pq' && !pqOn) S.mcFilter = 'all';
+  const show = infos.filter(i => S.mcFilter === 'run' ? i.state === 'run' : S.mcFilter === 'stop' ? i.state === 'stop' : S.mcFilter === 'miss' ? (i.running && i.hasRec === false) : S.mcFilter === 'alarm' ? M.alertsByNo.has(i.m.no) : S.mcFilter === 'gap' ? !!i.gap : S.mcFilter === 'ct' ? ctSlow(i) : S.mcFilter === 'pq' ? isPq(i) : true);
   if (S.mcFilter === 'ct') show.sort((a, b) => b.ct.pct - a.ct.pct);   // 많이 느린 순
   const chip = (k, t, cls) => '<button class="gchip ' + (cls || '') + ' ' + (S.mcFilter === k ? 'on' : '') + '" data-act="mc-filter" data-k="' + k + '">' + t + '</button>';
   return pageHead(L('사출기별 현황', 'Xem theo máy ép'), L('MES의 지금 작업(지시 · 양품 · 불량 · 효율)과 제품 사진, 마지막 조건 기록을 호기별로 봅니다.', 'Công việc hiện tại (MES), ảnh sản phẩm và bản ghi mới nhất theo máy.')) +
-    '<div class="bar">' + chip('all', '전체 ' + infos.length + '대') + chip('run', '가동 중 ' + nRun + '대') + chip('stop', '비가동 중 ' + nStop + '대', nStop ? 'red' : '') + chip('alarm', '불량 알림 ' + nAlarm + '대', nAlarm ? 'red' : '') + chip('gap', 'LR · 주야간 차이 ' + nGap + '대', nGap ? 'amber' : '') + chip('ct', 'C/T 느림 ' + nCt + '대', nCt ? 'amber' : '') + chip('miss', '현재 금형 조건 기록 없음 ' + nMiss + '대') +
+    '<div class="bar">' + chip('all', '전체 ' + infos.length + '대') + chip('run', '가동 중 ' + nRun + '대') + chip('stop', '비가동 중 ' + nStop + '대', nStop ? 'red' : '') + chip('alarm', '불량 알림 ' + nAlarm + '대', nAlarm ? 'red' : '') + chip('gap', 'LR · 주야간 차이 ' + nGap + '대', nGap ? 'amber' : '') + chip('ct', 'C/T 느림 ' + nCt + '대', nCt ? 'amber' : '') + (pqOn ? chip('pq', 'PQ대상 ' + nPq + '대', 'pq') : '') + chip('miss', '현재 금형 조건 기록 없음 ' + nMiss + '대') +
     // MES 자료를 읽어 온 시각(초까지): 현장 현황판과 숫자를 맞춰 볼 때 기준이 되는 시각
     (S.mes && S.mes.quickFinished ? '<span class="bar-r" title="이 시각에 MES에서 읽어 온 숫자입니다. 그 뒤에 등록된 생산·불량은 다음 추출(1분 또는 15분 뒤)에 반영됩니다.">MES 자료 시각 <b>' + esc(String(S.mes.quickFinished).slice(11, 19)) + '</b></span>' : '') + '</div>' +
-    (S.mcFilter === 'gap' ? gapPanel() : S.mcFilter === 'ct' ? '<p class="mes-note">가동 중인 호기 가운데 최근 조의 실 C/T 가 기준 C/T 보다 ' + ctLim + '% 이상 느린 호기입니다 (타수 30 이상, 많이 느린 순). 실 C/T = (작업 시간 − 비가동 시간) ÷ 타수. 비가동이 MES에 등록되지 않은 정지 시간은 실 C/T 에 포함되어 느리게 보일 수 있습니다.</p>' : S.mcFilter === 'alarm' ? alarmPanel() : '') +
+    (S.mcFilter === 'gap' ? gapPanel() : S.mcFilter === 'ct' ? '<p class="mes-note">가동 중인 호기 가운데 최근 조의 실 C/T 가 기준 C/T 보다 ' + ctLim + '% 이상 느린 호기입니다 (타수 30 이상, 많이 느린 순). 실 C/T = (작업 시간 − 비가동 시간) ÷ 타수. 비가동이 MES에 등록되지 않은 정지 시간은 실 C/T 에 포함되어 느리게 보일 수 있습니다.</p>' : S.mcFilter === 'alarm' ? alarmPanel() : S.mcFilter === 'pq' ? '<p class="mes-note">' + esc(pqNote()) + ' 을 지금 생산하고 있는 호기입니다. 호기 칸의 품명 앞에 <b>PQ대상</b> 표시가 붙습니다.</p>' : '') +
     (S.mes && S.mes.loaded && !S.mes.photos ? '<p class="mes-note">제품 사진은 아직 받지 않았습니다. 서버 PC 바탕화면의 <b>MES 조회</b>를 한 번 실행하면 몇 분 안에 사진이 나옵니다.</p>' : '') +
     '<div class="mgrid board ' + (stg().boardTheme === 'light' ? 'light' : 'dark') + '">' + show.map(boardTile).join('') + '</div>' + (show.length || S.mcFilter === 'alarm' ? '' : '<div class="empty"><b>해당하는 사출기가 없습니다.</b></div>') +
     // 불량 알림 목록: 현황판이 먼저 보이도록 평소에는 현황판 아래에, [불량 알림] 단추를 누르면 위에
-    (S.mcFilter === 'all' || S.mcFilter === 'run' || S.mcFilter === 'stop' || S.mcFilter === 'miss' ? '<div class="below">' + alarmPanel() + '</div>' : '') +
+    (S.mcFilter === 'all' || S.mcFilter === 'run' || S.mcFilter === 'stop' || S.mcFilter === 'miss' || S.mcFilter === 'pq' ? '<div class="below">' + alarmPanel() + '</div>' : '') +
     '<p class="foot-note">표의 숫자는 현장 현황판과 같은 기준입니다 — 지시수량 · 총양품수(같은 작업지시의 양품 누계) · 양품/불량수량(지금 작업) · 불량률(불량 ÷ 생산, 허수 등 포함) · 생산효율(양품 ÷ 기준 C/T 로 만들 수 있는 수량). 위의 "MES 자료 시각"에 읽어 온 값이라, 그 뒤에 등록된 생산·불량은 다음 추출 때 반영됩니다 (현장 화면보다 1~2분 늦을 수 있음).</p>';
 }
 
@@ -355,7 +359,8 @@ function setRules() {
     '<label class="fl"><span>기준조건 후보가 되는 최소 정상 횟수</span><input id="set-min" type="number" min="2" max="20" value="' + esc(st.minNormal) + '"></label>' +
     '<label class="fl"><span>MES 실적을 읽어 오는 기간 (일) <small>14~400</small></span><input id="set-days" type="number" min="14" max="400" value="' + esc(st.mesDays) + '"></label>' +
     '<label class="fl"><span>기준 C/T 로 쓸 값 <small>MES 공정절차_BOM등록의 사출 공정 값, 비어 있으면 다른 쪽 값을 씀</small></span><select id="ct-basis"><option value="std"' + (st.ctBasis !== 'apply' ? ' selected' : '') + '>표준 C/T (STD_CT)</option><option value="apply"' + (st.ctBasis === 'apply' ? ' selected' : '') + '>적용 C/T (APPLY_CT)</option></select></label>' +
-    '<label class="fl"><span>실 C/T 가 기준보다 이 값(%) 이상 느리면 "느림" 표시</span><input id="ct-diff" type="number" step="1" min="1" max="100" value="' + esc(st.ctDiff) + '"></label></div>' +
+    '<label class="fl"><span>실 C/T 가 기준보다 이 값(%) 이상 느리면 "느림" 표시</span><input id="ct-diff" type="number" step="1" min="1" max="100" value="' + esc(st.ctDiff) + '"></label>' +
+    '<label class="fl"><span>PQ 대상으로 표시할 생산수량 누적 비율 (%) <small>생산수량이 많은 순으로 이 비율까지의 품목을 사출기별 현황에 "PQ대상"으로 표시 · 0 = 표시 안 함' + (M.pq && M.pq.all ? ' · 지금 ' + fmtN(M.pq.n) + '품목' : ' · 품목 목록 파일이 아직 없음') + '</small></span><input id="pq-pct" type="number" step="1" min="0" max="100" value="' + esc(st.pqPct == null ? 70 : st.pqPct) + '"></label></div>' +
     '<p class="mes-note">불량 알림, LR·주야간 비교, 조건변경 효과 기준은 [불량 알림] 탭에 있습니다.</p></div></div>' +
     '<div class="card"><div class="card-t">관리성 불량 <small>실불량률에서 빼는 불량 유형</small></div><div class="cks" id="mg-list">' +
     codes.map(c => '<label class="tog"><input type="checkbox" data-mg="' + esc(c) + '"' + (on.has(c) ? ' checked' : '') + '><i>' + esc(c) + '</i>' + esc(dn[c] || '(이름 없음)') + '</label>').join('') +
@@ -510,7 +515,7 @@ const ACT = {
   'mg-default': () => { $$('#mg-list input[data-mg]').forEach(c => { c.checked = MGMT_DEFAULT.indexOf(c.dataset.mg) >= 0; }); },
   'rules-save': async () => {
     try {
-      const d = await api('PUT', '/api/admin/config', { settings: { dayStart: $('#sh-day').value, nightStart: $('#sh-night').value, badRateLimit: $('#set-limit').value, minNormal: $('#set-min').value, mesDays: $('#set-days').value, ctBasis: $('#ct-basis').value, ctDiff: $('#ct-diff').value,
+      const d = await api('PUT', '/api/admin/config', { settings: { dayStart: $('#sh-day').value, nightStart: $('#sh-night').value, badRateLimit: $('#set-limit').value, minNormal: $('#set-min').value, mesDays: $('#set-days').value, ctBasis: $('#ct-basis').value, ctDiff: $('#ct-diff').value, pqPct: $('#pq-pct').value,
         mgmtCodes: $$('#mg-list input[data-mg]').filter(c => c.checked).map(c => c.dataset.mg) } });
       S.boot.settings = d.settings; render(); toast('근무 시간과 기준을 저장했습니다. 숫자는 30초 안에 새 기준으로 바뀝니다.', 'ok');
     } catch (e) { toast(e.message, 'err'); }

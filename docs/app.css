@@ -331,7 +331,9 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 .bt-h .pill{flex:none} .bt-h .xbtn{padding:3px;flex:none;color:#fff} .bt-h .xbtn:hover{background:rgba(255,255,255,.18)} .bt-h .xbtn .ic{width:15px;height:15px}
 .bt-in{padding:9px 10px 10px;display:flex;flex-direction:column;gap:7px;flex:1}
 .bt .vi{color:var(--bt-mut)}
-.bt-nm{font-weight:700;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .bt-nm.mut{color:var(--bt-mut);font-weight:400}
+.bt-nm{font-weight:700;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pqt{display:inline-block;font-style:normal;font-size:.72rem;font-weight:800;margin-right:6px;padding:0 6px;border-radius:3px;background:#6d3fd1;color:#fff;line-height:1.55;vertical-align:1px;letter-spacing:.2px;cursor:help}
+.gchip.pq{border-color:#6d3fd1;color:#6d3fd1} .gchip.pq.on{background:#6d3fd1;border-color:#6d3fd1;color:#fff} .bt-nm.mut{color:var(--bt-mut);font-weight:400}
 .bt-mat{font-size:.78rem;color:var(--bt-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-5px} .bt-mat .vi{display:inline;margin-left:4px}
 .bt-body{display:grid;grid-template-columns:minmax(0,1fr) 36%;gap:8px;align-items:stretch}
 .bt-t{width:100%;border-collapse:collapse;font-size:.86rem;font-variant-numeric:tabular-nums}

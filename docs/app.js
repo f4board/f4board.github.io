@@ -153,6 +153,7 @@ function applyMes(d) {
   M.alerts.forEach(a => { let l = M.alertsByNo.get(a.no); if (!l) M.alertsByNo.set(a.no, l = []); l.push(a); });
   // LH↔RH, 주간↔야간 비교 (서버가 최근 cmpDays 일을 호기+금형별로 계산; lr·ab 에 값이 있으면 차이가 큰 것)
   M.balList = d.bal || []; M.bal = new Map(); M.balList.forEach(b => M.bal.set(b.no + '|' + b.mold, b));
+  M.pq = d.pq || null;   // PQ target items: { cut, n, all, from, to, made }; each board entry carries pq true/false
   M.board = d.board || {};   // 현황판: 호기 → { st 상태, stop 비가동 사유, men 작업자, img 사진 품목, sides [[구분, 품명, 지시, 총양품, 양품, 불량, 효율]] }
 }
 const alarmKind = a => a.high && a.spike ? '높음 · 급등' : a.high ? '높음' : '급등';
