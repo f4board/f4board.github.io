@@ -371,3 +371,22 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 .brief-made{margin-left:auto;color:var(--mut);font-size:.82rem}
 .brief-frame{display:block;width:100%;height:calc(100vh - 150px);min-height:560px;border:1px solid var(--line);border-radius:var(--r);background:#fff}
 .brief-empty{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:54px 20px;text-align:center;color:var(--mut)}
+/* 설비 화면 사진으로 조건 채우기 (2026-12-30) */
+.shot-w{position:relative;margin-left:10px;display:inline-flex}
+.btn.cam{gap:5px;border-color:var(--pri-line);color:var(--pri-d);background:#fff;font-weight:700} .btn.cam .ic{width:17px;height:17px}
+.shot-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:30;display:flex;flex-direction:column;min-width:150px;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(20,30,50,.18);overflow:hidden}
+.shot-menu[hidden]{display:none}
+.shot-menu button{display:flex;align-items:center;gap:8px;min-height:46px;padding:8px 14px;border:0;background:#fff;font-size:1rem;font-weight:600;color:var(--ink);text-align:left} .shot-menu button+button{border-top:1px solid var(--line2)} .shot-menu button:active{background:var(--pri-bg)} .shot-menu .ic{width:19px;height:19px;color:var(--pri-d)}
+.shot-busy{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:9px 12px;background:var(--pri-bg);border:1px solid var(--pri-line);border-radius:var(--r);font-weight:600;color:var(--pri-d)}
+.spin{width:16px;height:16px;border:2px solid var(--pri-line);border-top-color:var(--pri);border-radius:50%;animation:spin .8s linear infinite;flex:none} @keyframes spin{to{transform:rotate(360deg)}}
+.ocr-bar{margin:0 0 8px;padding:9px 12px;background:#f2f8ff;border:1px solid var(--pri-line);border-radius:var(--r);font-size:.9rem;color:var(--ink2)} .ocr-bar p{margin:0 0 6px} .ocr-bar .ic{width:16px;height:16px;vertical-align:-3px;margin-right:5px;color:var(--pri-d)} .ocr-bar .btns{display:flex;gap:6px;flex-wrap:wrap}
+.ocr-k{display:inline-block;padding:0 6px;border-radius:3px;background:#dcebff;border:1px solid #8fb4ee;font-weight:700;color:#1d4f9c} .ocr-k.unsure{background:#ffe8cc;border-color:#f0a24a;color:#9a5300}
+.ocr-note{color:#9a5300;font-weight:600}
+.pv.ocr{background:#dcebff;border-color:#5b93e6;box-shadow:inset 0 0 0 1px #5b93e6} .pv.ocr.unsure{background:#ffe8cc;border-color:#f0a24a;box-shadow:inset 0 0 0 1px #f0a24a}
+.shots{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px} .shots.form{margin:0 0 8px}
+.shot-i{position:relative;display:inline-flex}
+.shot-t{padding:0;border:1px solid var(--line);border-radius:4px;background:#fff;overflow:hidden;line-height:0} .shot-t img{width:96px;height:72px;object-fit:cover;display:block}
+.shot-x{position:absolute;top:-7px;right:-7px;width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center} .shot-x .ic{width:12px;height:12px}
+.shot-ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:96px;height:72px;background:var(--pri-bg);color:var(--pri-d);line-height:1.2} .shot-ph .ic{width:22px;height:22px} .shot-ph small{font-size:.72rem;font-weight:600}
+.shot-view{position:fixed;inset:0;z-index:9000;background:rgba(10,16,28,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;cursor:zoom-out}
+.shot-view img{max-width:100%;max-height:calc(100% - 30px);object-fit:contain;border-radius:4px;background:#000} .shot-view small{color:#c9d3e4;font-size:.82rem} .shot-view .shot-busy{margin:0}

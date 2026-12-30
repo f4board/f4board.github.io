@@ -67,6 +67,7 @@ const IC = {
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   down: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',
   gear: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.5"/><circle cx="9" cy="12" r="2.5"/><circle cx="17" cy="18" r="2.5"/>'
 };
 const ic = (n, c) => '<svg class="ic ' + (c || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + '</svg>';
@@ -515,6 +516,7 @@ function detailModal(id) {
     '<div class="sec-t">' + L('기록된 조건', 'Thông số đã ghi') + '<span class="legend"><i class="chg"></i>변경 <i class="new"></i>현재 값 <i class="old"></i>이전 값만</span></div>' + condTable(r) +
     '<div class="d-txt"><small>' + L('변경 후 결과 · 불량 내용', 'Kết quả sau thay đổi · Lỗi sản phẩm') + '</small><p>' + (esc(r.result) || '<span class="mut">—</span>') + '</p></div>' +
     (r.note ? '<div class="d-txt"><small>' + L('비고', 'Ghi chú') + '</small><p>' + esc(r.note) + '</p></div>' : '') +
+    ((r.shots || []).length ? '<div class="d-txt"><small>' + L('설비 화면 사진', 'Ảnh màn hình máy') + '</small>' + '<div class="shots">' + r.shots.map(shotThumb).join('') + '</div>' + '</div>' : '') +
     (r.statusNote ? '<div class="d-txt"><small>관리자 확인 메모</small><p>' + esc(r.statusNote) + '</p></div>' : '') +
     '<div class="d-foot mut">등록 ' + esc(r.createdAt) + ' · 최종 수정 ' + esc(r.updatedAt) + '</div>';
   if (S.isAdmin) h += '<div class="adm-box"><b>관리자 상태 확정</b><div class="adm-row"><input id="st-note" placeholder="확인 메모 (선택)" maxlength="300" value="' + esc(r.statusNote || '') + '">' +
@@ -629,7 +631,7 @@ function nowLocal() { const d = new Date(); return ymd(d) + 'T' + pad(d.getHours
 // 근무 시간 ([서버 설정] → [근무 · 기준], 기본 주간 08:30 ~ 19:00, 야간 19:00 ~ 다음 날 08:30)
 const autoShift = t => { const m = hmMin(String(t).slice(11, 16), 0); return (m >= hmMin(stg().dayStart, 510) && m < hmMin(stg().nightStart, 1140)) ? 'A' : 'B'; };
 function formModal(rec, preset) {
-  F = { mode: rec ? 'edit' : 'new', id: rec ? rec.id : null, base: rec ? rec.updatedAt : '', v: {}, shown: {}, prefill: null, touched: false, dirty: false, autoMold: !rec, autoShift: !rec, cols: window.innerWidth < 640 ? 4 : 6, tab: 'screw:1' };
+  F = { mode: rec ? 'edit' : 'new', id: rec ? rec.id : null, base: rec ? rec.updatedAt : '', v: {}, shown: {}, prefill: null, touched: false, dirty: false, autoMold: !rec, autoShift: !rec, cols: window.innerWidth < 640 ? 4 : 6, tab: 'screw:1', shots: rec ? (rec.shots || []).slice() : [], ocr: null, shotBusy: false };
   // 다색 호기용으로 스크류·금형 묶음마다 칸을 따로 둔다 (F.v 의 이름 = 'injPress', 'injPress@2' …)
   PARAMS.forEach(p => { for (let u = 1; u <= pMax(p); u++) { const k = vkey(p, u); F.v[k] = { unit: p.units[0], st: {} }; F.shown[k] = 0; } });   // 기본 칸 수는 호기에 따라 다르므로 그릴 때 정한다 (shownOf)
   if (rec) Object.keys(rec.values || {}).forEach(k => { const p = baseP(k); if (!p || !F.v[k]) return; const pv = rec.values[k]; F.v[k].unit = pv.unit || p.units[0]; (pv.stages || []).forEach(s => { F.v[k].st[s.k] = { b: s.b || '', a: s.a || '' }; const i = p.stages.indexOf(s.k); if (i + 1 > F.shown[k]) F.shown[k] = i + 1; }); });
@@ -652,7 +654,9 @@ function formModal(rec, preset) {
     '<label class="fl"><span>' + L('작업자', 'Công nhân') + '</span><input id="f-worker" value="' + esc(r.worker) + '" maxlength="40" list="dl-worker" placeholder="작업자 이름"><datalist id="dl-worker">' + workers.map(w => '<option value="' + esc(w) + '">').join('') + '</datalist><em id="wk-hint" class="info"></em></label>' +
     '<label class="fl w"><span>' + L('원재료', 'Nguyên liệu') + ' <button type="button" class="link mini" data-act="mat-bom">BOM에서 다시 불러오기</button></span><input id="f-material" value="' + esc(r.material) + '" maxlength="300" placeholder="금형을 고르면 BOM 기준 원재료가 자동으로 들어갑니다"><em id="mat-hint" class="info"></em></label>' +
     '</div></div>' +
-    '<div class="sec"><div class="sec-h"><i>02</i>' + L('사출조건', 'Thông số ép') + '<span class="cnt" id="val-cnt"></span></div>' +
+    '<div class="sec"><div class="sec-h"><i>02</i>' + L('사출조건', 'Thông số ép') + (!S.boot || S.boot.ocr === undefined ? '' : '<span class="shot-w"><button type="button" class="btn sm cam" data-act="shot" id="btn-shot" title="설비 화면 사진을 찍거나 골라서 조건 값을 채웁니다" aria-label="설비 화면 사진으로 조건 채우기">' + ic('camera') + '<span>' + L('사진', 'Ảnh') + '</span></button><span id="shot-menu" class="shot-menu" hidden><button type="button" data-act="shot-cam">' + ic('camera') + L('사진 촬영', 'Chụp ảnh') + '</button><button type="button" data-act="shot-file">' + ic('down') + L('사진 첨부', 'Chọn ảnh') + '</button></span></span>' +
+      '<input type="file" id="shot-in-cam" accept="image/*" capture="environment" hidden><input type="file" id="shot-in-file" accept="image/*" hidden>') + '<span class="cnt" id="val-cnt"></span></div>' +
+    '<div id="shot-box"></div>' +
     '<div id="prefill"></div>' +
     '<p class="hint">' + L('숫자 또는 범위 입력 가능 (예: 26.5, 270~280). 사용하지 않는 조건·단계는 비워 두세요. 단위는 사출기 화면 표시를 확인하세요.', 'Có thể nhập số hoặc khoảng. Để trống mục không dùng.') + '</p>' +
     '<div class="gnav" id="gnav"></div>' +
@@ -720,7 +724,7 @@ function paramBlock(p, u) {
     const fill = (!single && cols - ch.length) ? '<span style="grid-column:span ' + (cols - ch.length) + '"></span>' : '';
     h += '<div class="pm-g' + (tight ? ' tight t' + cols : '') + '" style="--n:' + (single ? 1 : cols) + '">' + (single ? '' : '<span></span>' + (p.rtl ? fill : '') + ch.map(k => '<span class="pm-k">' + esc(k) + '</span>').join('') + (p.rtl ? '' : fill));
     ['b', 'a'].forEach(f => {
-      h += '<span class="pm-l ' + f + '">' + (f === 'b' ? L('변경 전', 'Trước') : L('변경 후', 'Sau')) + '</span>' + (p.rtl ? fill : '') + ch.map(k => { const c = pv.st[k] || {}; return '<input class="pv ' + f + (c.pre && f === 'b' ? ' pre' : '') + '" inputmode="decimal" maxlength="30" data-p="' + vk + '" data-s="' + esc(k) + '" data-f="' + f + '" value="' + esc(c[f] || '') + '" aria-label="' + esc(p.ko + ' ' + k + (f === 'b' ? ' 변경 전' : ' 변경 후')) + '">'; }).join('') + (p.rtl ? '' : fill);
+      h += '<span class="pm-l ' + f + '">' + (f === 'b' ? L('변경 전', 'Trước') : L('변경 후', 'Sau')) + '</span>' + (p.rtl ? fill : '') + ch.map(k => { const c = pv.st[k] || {}; return '<input class="pv ' + f + (c.pre && f === 'b' ? ' pre' : '') + (c.ocr === f ? (c.unsure ? ' ocr unsure' : ' ocr') : '') + '" inputmode="decimal" maxlength="30" data-p="' + vk + '" data-s="' + esc(k) + '" data-f="' + f + '" value="' + esc(c[f] || '') + '" aria-label="' + esc(p.ko + ' ' + k + (f === 'b' ? ' 변경 전' : ' 변경 후')) + '">'; }).join('') + (p.rtl ? '' : fill);
     });
     h += '</div>';
   }
@@ -746,7 +750,7 @@ function renderParams() {
     '<div class="gchips">' + groups.map(g => '<button type="button" class="gchip" data-act="jump" data-g="' + g.key + '">' + L(g.ko, g.vi) + '</button>').join('') + '</div>';
   $('#params').innerHTML = (multi ? '<p class="hint multi">' + L('다색 호기입니다. 위의 <b>스크류 · 금형 · 공통</b> 단추를 눌러 각각 따로 적어 주세요. 쓰지 않는 스크류는 비워 두면 됩니다.', 'Máy nhiều màu: nhập riêng cho từng trục vít · khuôn.') + '</p>' : '') +
     groups.map(g => '<div class="pg" id="pg-' + g.key + '"><div class="pg-t">' + (multi ? '<em>' + unitName(sec.per, sec.u, no, true) + '</em>' : '') + L(g.ko, g.vi) + '</div><div class="pg-b">' + ps.filter(p => p.group === g.key).map(p => paramBlock(p, sec.u)).join('') + '</div></div>').join('');
-  renderPrefill(); updateValCnt();
+  renderPrefill(); renderShots(); updateValCnt();
 }
 function updateValCnt() {
   const secs = formSecs(); let n = 0; secs.forEach(s => { const c = secCount(s); n += c; if (secs.length > 3) { const b = $('.utab[data-t="' + secId(s) + '"] i'); if (b) b.textContent = c || ''; } });
@@ -794,13 +798,110 @@ async function onMoldChange() {
   }
   renderParams();
 }
+// ───────── 설비 화면 사진으로 조건 채우기 (2026-12-30 사용자 요청) ─────────
+// 카메라 단추: PC 는 바로 파일 고르기, 휴대폰은 [사진 촬영](카메라) · [사진 첨부](앨범) 두 가지. 사진은 기록에 같이 붙고(F.shots),
+// 서버에 사진 인식이 켜져 있으면 읽은 값을 숫자 칸에 채운다. 숫자 칸은 그대로라서 직접 입력·수정할 수 있고, 저장은 사람이 [저장]을 눌러야 된다.
+const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+// 밖 주소(window.REMOTE)에서는 사진을 누를 때만 받는다 (이미 받았거나 방금 올린 사진만 바로 보임)
+const shotSrc = id => window.REMOTE ? (REMOTE.shotUrl ? REMOTE.shotUrl(id) : '') : '/api/shot?id=' + encodeURIComponent(id);
+const shotThumb = id => { const s = shotSrc(id); return '<button type="button" class="shot-t" data-act="shot-view" data-id="' + esc(id) + '" title="크게 보기">' + (s ? '<img src="' + s + '" alt="설비 화면 사진" loading="lazy">' : '<span class="shot-ph">' + ic('camera') + '<small>눌러서 보기</small></span>') + '</button>'; };
+function viewShot(id) {
+  let o = $('#shot-view'); if (o) o.remove();
+  o = document.createElement('div'); o.id = 'shot-view'; o.className = 'shot-view'; o.innerHTML = '<p class="shot-busy"><i class="spin"></i>사진을 불러오는 중입니다…</p>';
+  o.addEventListener('click', () => o.remove()); document.body.appendChild(o);
+  const show = src => { if (o.isConnected) o.innerHTML = '<img src="' + src + '" alt="설비 화면 사진"><small>화면을 누르면 닫힙니다</small>'; };
+  const s = shotSrc(id);
+  if (s) show(s);
+  else if (window.REMOTE && REMOTE.shotLoad) REMOTE.shotLoad(id).then(u => { show(u); document.querySelectorAll('.shot-t[data-id="' + id + '"]').forEach(b => { b.innerHTML = '<img src="' + u + '" alt="설비 화면 사진">'; }); }, e => { if (o.isConnected) o.innerHTML = '<p class="shot-busy">' + esc(e.message || '사진을 불러오지 못했습니다.') + '</p>'; });
+  else o.remove();
+}
+const sameNum = (a, b) => { const x = String(a).trim(), y = String(b).trim(); return x === y || (x !== '' && y !== '' && isFinite(+x) && isFinite(+y) && +x === +y); };
+// 사진을 긴 변 2000px 이하의 JPG 로 줄인다 (폰 사진은 3~10MB 라 그대로 올리면 느리고, 화면 글자는 이 크기면 충분히 읽힌다)
+async function shrinkImage(file) {
+  let src = null, url = '';
+  if (window.createImageBitmap) { try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { src = null; } }
+  if (!src) {
+    url = URL.createObjectURL(file);
+    src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('사진을 열지 못했습니다. 다른 사진을 골라 주세요.')); im.src = url; });
+  }
+  const w = src.width, h = src.height; if (!w || !h) throw new Error('사진을 열지 못했습니다.');
+  // 밖 주소에서는 휴대폰 데이터로 인터넷 DB를 거쳐 가므로 더 작게 (긴 변 1600px, 약 60만 자 이하)
+  const R = !!window.REMOTE, cap = R ? 800000 : 2600000, cv = document.createElement('canvas');
+  const draw = px => { const k = Math.min(1, px / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height); };
+  draw(R ? 1600 : 2000);
+  let q = R ? 0.8 : 0.86, data = cv.toDataURL('image/jpeg', q);
+  while (data.length > cap && q > 0.5) { q -= 0.1; data = cv.toDataURL('image/jpeg', q); }
+  if (data.length > cap) { draw(R ? 1200 : 1500); data = cv.toDataURL('image/jpeg', 0.7); }
+  if (url) URL.revokeObjectURL(url); if (src.close) src.close();
+  return data.slice(data.indexOf(',') + 1);
+}
+// 지금 보고 있는 묶음(다색이면 고른 스크류·금형 묶음, 아니면 전체)의 항목과 이 호기에서 쓰는 단계
+function ocrScope() {
+  const no = $('#f-mc').value, secs = formSecs(), multi = secs.length > 3;
+  const sec = multi ? (secs.find(s => secId(s) === F.tab) || secs[0]) : { per: '', u: 1 };
+  const ps = multi ? secParams(sec) : PARAMS;
+  return { no, multi, sec, u: multi ? sec.u : 1, fields: ps.map(p => ({ key: p.key, name: p.ko, units: p.units.filter(u => u !== '미확인'), stages: p.stages.filter(k => !stOff(p, k, no)).slice(0, stMax(p, no)) })) };
+}
+async function onShotFile(file) {
+  if (!F || !file || F.shotBusy) return;
+  if (!/^image\//.test(file.type || 'image/')) { toast('사진 파일만 올릴 수 있습니다.', 'err'); return; }
+  if (F.shots.length >= 8) { toast('사진은 기록 하나에 8장까지 붙일 수 있습니다.', 'err'); return; }
+  const sc = ocrScope(), tab = F.tab, ready = !!(S.boot && S.boot.ocr);
+  if (ready && !sc.no) { toast('사출기(호기)를 먼저 골라 주세요.', 'err'); return; }
+  F.shotBusy = true; renderShots();
+  try {
+    const image = await shrinkImage(file);
+    const d = await api('POST', '/api/ocr', { image, fields: sc.fields, machine: sc.no ? (sc.no + '호기 ' + eqLine(sc.no) + (sc.multi ? ' · ' + unitName(sc.sec.per, sc.sec.u, sc.no, false) : '')).slice(0, 80) : '', attachOnly: !ready }, 200000);
+    if (!F) return;
+    F.shotBusy = false; F.shots.push(d.shot); F.dirty = true; if (window.REMOTE && REMOTE.shotPut) REMOTE.shotPut(d.shot, image);
+    if (d.off) { renderShots(); toast('사진을 붙였습니다. 값은 직접 입력해 주세요.', 'ok'); return; }
+    if (d.error) { renderShots(); toast(d.error, 'err'); return; }
+    if (sc.multi && F.tab !== tab) F.tab = tab;   // 읽는 동안 다른 묶음으로 옮겼으면 사진을 찍은 묶음으로 돌아가 채운다
+    F.ocr = { shot: d.shot, vals: d.values || [], u: sc.u, per: sc.sec.per, multi: sc.multi, screen: d.screen || '', note: d.note || '', cells: [], same: 0, f: 'a' };
+    ocrApply('a'); renderParams();
+    toast(F.ocr.cells.length ? '사진에서 ' + F.ocr.cells.length + '칸을 읽었습니다. 파란 칸을 설비 화면과 맞는지 확인해 주세요.' : (F.ocr.same ? '읽은 값이 모두 변경 전과 같습니다.' : '사진에서 읽은 값이 없습니다. 직접 입력해 주세요.'), F.ocr.cells.length ? 'ok' : '');
+  } catch (e) { if (F) { F.shotBusy = false; renderShots(); } toast(e.message, 'err'); }
+}
+// 읽은 값을 칸에 넣는다. f = 'a' 변경 후 (변경 전과 같은 값은 바뀐 것이 아니므로 비워 둔다) / 'b' 변경 전
+function ocrApply(f) {
+  const o = F.ocr; if (!o) return; o.cells = []; o.same = 0; o.f = f;
+  o.vals.forEach(x => {
+    const p = P[x.key]; if (!p || p.stages.indexOf(x.stage) < 0) return;
+    const vk = vkey(p, p.per ? o.u : 1), pv = F.v[vk]; if (!pv || (o.skip && o.skip[vk + '|' + x.stage])) return;
+    const c = pv.st[x.stage] || (pv.st[x.stage] = { b: '', a: '' });
+    if (f === 'a' && c.b && sameNum(c.b, x.value)) { o.same++; return; }
+    o.cells.push({ vk, k: x.stage, f, prev: c[f] || '', pre: !!c.pre, unit: pv.unit });
+    c[f] = x.value; c.ocr = f; c.unsure = x.sure === false; if (f === 'b') c.pre = false;
+    if (x.unit && p.units.indexOf(x.unit) >= 0) Object.keys(F.v).forEach(k => { if (vsplit(k)[0] === p.key) F.v[k].unit = x.unit; });
+    const i = p.stages.indexOf(x.stage); if (i + 1 > F.shown[vk]) F.shown[vk] = i + 1;
+  });
+  F.touched = true; F.dirty = true;
+}
+// 사진에서 넣은 값을 되돌린다 (그 뒤에 사람이 고친 칸은 건드리지 않는다)
+function ocrUndo() {
+  const o = F.ocr; if (!o) return;
+  o.cells.slice().reverse().forEach(x => { const pv = F.v[x.vk], c = pv && pv.st[x.k]; if (!c || c.ocr !== x.f) return; c[x.f] = x.prev; c.ocr = ''; c.unsure = false; if (x.f === 'b') c.pre = x.pre; });
+  o.cells = [];
+}
+function renderShots() {
+  const el = $('#shot-box'); if (!el || !F) return;
+  const o = F.ocr; let h = '';
+  if (F.shotBusy) h += '<p class="shot-busy"><i class="spin"></i>' + (S.boot && S.boot.ocr ? L(window.REMOTE ? '사진을 올리고 값을 읽는 중입니다… (20초 ~ 1분 30초)' : '사진에서 값을 읽는 중입니다… (10초 ~ 1분)', 'Đang đọc ảnh…') : L('사진을 올리는 중입니다…', 'Đang tải ảnh…')) + '</p>';
+  if (o && (o.cells.length || o.same || o.note)) {
+    h += '<div class="ocr-bar">' + (!o.cells.length && o.same ? '<p>' + ic('camera') + '<b>사진에서 읽은 ' + o.same + '칸이 모두 변경 전과 같아</b> 넣은 값이 없습니다. 변경 전 값을 찍은 사진이 아니라면 설비 화면을 다시 확인해 주세요.</p>' : '') + '<p' + (!o.cells.length && o.same ? ' hidden' : '') + '>' + ic('camera') + '<b>사진에서 읽은 값 ' + o.cells.length + '칸</b>을 <b>' + (o.f === 'a' ? '변경 후' : '변경 전') + '</b> 칸에 넣었습니다' + (o.same ? ' <small>(변경 전과 같은 ' + o.same + '칸은 비워 둠)</small>' : '') + '. <span class="ocr-k">파란 칸</span>을 설비 화면과 맞는지 확인하고, 틀린 값은 칸에서 바로 고쳐 주세요.' + (o.cells.some(x => { const c = F.v[x.vk].st[x.k]; return c && c.unsure && c.ocr; }) ? ' <span class="ocr-k unsure">주황 칸</span>은 숫자가 흐려 확실하지 않은 값입니다.' : '') + '</p>' +
+      (o.note ? '<p class="ocr-note">' + esc(o.note) + '</p>' : '') +
+      '<div class="btns"><button type="button" class="btn sm" data-act="ocr-move">' + (o.f === 'a' ? '변경 전 칸으로 옮기기' : '변경 후 칸으로 옮기기') + '</button><button type="button" class="btn sm" data-act="ocr-undo">읽은 값 지우기</button></div></div>';
+  }
+  if (F.shots.length) h += '<div class="shots form">' + F.shots.map(id => '<span class="shot-i">' + shotThumb(id) + '<button type="button" class="shot-x" data-act="shot-del" data-id="' + esc(id) + '" title="이 사진 빼기" aria-label="이 사진 빼기">' + ic('x') + '</button></span>').join('') + '</div>';
+  el.innerHTML = h;
+}
 function collectForm() {
   const dt = $('#f-dt').value; let eng = $('#f-eng').value; if (eng === '__new') eng = $('#f-eng-new').value.trim();
   const values = {};
   formSecs().forEach(sec => secParams(sec).forEach(p => { const vk = vkey(p, sec.u), pv = F.v[vk]; const stages = p.stages.map(k => ({ k, b: ((pv.st[k] || {}).b || '').trim(), a: ((pv.st[k] || {}).a || '').trim() })).filter(s => s.b || s.a); if (stages.length) values[vk] = { unit: pv.unit, stages }; }));
   return {
     date: dt.slice(0, 10), time: dt.slice(11, 16), shift: $('#f-shift').value, machine: $('#f-mc').value, mold: normMold($('#f-mold').value), product: $('#f-product').value.trim(), material: $('#f-material').value.trim(),
-    worker: $('#f-worker').value.trim(), engineer: eng, reason: $('#f-reason').value, reasonText: $('#f-reasonText').value.trim(), status: $('#f-st').value, result: $('#f-result').value.trim(), note: $('#f-note').value.trim(), values,
+    worker: $('#f-worker').value.trim(), engineer: eng, reason: $('#f-reason').value, reasonText: $('#f-reasonText').value.trim(), status: $('#f-st').value, result: $('#f-result').value.trim(), note: $('#f-note').value.trim(), values, shots: (F.shots || []).slice(0, 8),
     editor: $('#f-editor') ? $('#f-editor').value : '', baseUpdatedAt: F.base
   };
 }

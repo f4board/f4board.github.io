@@ -320,7 +320,7 @@ async function summaryModal(which) {
     '<div class="m-f"><span class="sp"></span><button class="btn" data-act="close">닫기</button>' + (d.text ? '<button class="btn pri" data-act="sum-send" data-w="' + d.which + '">지금 폰으로 보내기</button>' : '') + '</div>');
 }
 // ───────── 서버 설정 (관리자 비밀번호로 들어가며, 저장하면 모든 PC·휴대폰에 바로 적용) ─────────
-const SET_TABS = [['screen', '화면'], ['rules', '근무 · 기준'], ['alarm', '불량 알림'], ['equip', '설비정보'], ['eng', '기사 명단'], ['server', '서버 상태']];
+const SET_TABS = [['screen', '화면'], ['rules', '근무 · 기준'], ['alarm', '불량 알림'], ['equip', '설비정보'], ['eng', '기사 명단'], ['ocr', '사진 인식'], ['server', '서버 상태']];
 const PAGE_KEYS = ['machines', 'list', 'engineers', 'molds', 'standard'];   // 숨기거나 첫 화면으로 정할 수 있는 메뉴
 const viewName = k => (VIEWS.find(v => v.key === k) || {}).ko || k;
 function scrDraft() {
@@ -375,7 +375,27 @@ function setEngineers() {
     '</div><div class="er"><input id="eng-new" placeholder="새 기사 이름" maxlength="40"><button class="btn sm" data-act="eng-add">' + ic('plus') + '추가</button></div>' +
     '<p class="mes-note">이름을 바꿔도 이미 등록된 기록의 이름은 그대로 남습니다. [사용]을 끄면 선택 목록에서만 빠집니다.</p><button class="btn pri" data-act="eng-save">명단 저장</button></div>';
 }
-async function loadSrv() {
+// 사진 인식 (설비 화면 사진 → 조건 값). API 키는 여기서 넣기만 하고, 저장된 키는 화면에 다시 보여 주지 않는다
+async function loadOcrCfg() {
+  if (S.ocrBusy) return; S.ocrBusy = true;
+  try { S.ocrCfg = await api('GET', '/api/admin/ocr'); } catch (e) { S.ocrCfg = { error: e.message }; }
+  S.ocrBusy = false; if (S.view === 'settings' && S.setTab === 'ocr') render();
+}
+function setOcr() {
+  const c = S.ocrCfg; if (!c) { loadOcrCfg(); return '<div class="loading">불러오는 중…</div>'; }
+  if (c.error) return '<div class="empty"><b>사진 인식 설정을 불러오지 못했습니다.</b><p>' + esc(c.error) + '</p></div>';
+  const kv = (k, v) => '<div class="kv"><span>' + k + '</span><b>' + v + '</b></div>';
+  return '<div class="two"><div class="card"><div class="card-t">사진 인식 <small>설비 화면 사진 → 조건 값</small></div>' +
+    '<ol class="steps"><li><b>platform.claude.com</b> (Claude Console) 에 가입하고 Billing 에서 크레딧을 충전합니다. <small>Claude 앱 구독과는 별개 · 쓴 만큼 냅니다</small></li><li>API Keys 에서 키를 만들어 아래 칸에 붙여 넣고 [저장] 을 누릅니다.</li><li>[키 확인] 을 눌러 연결되는지 봅니다.</li></ol>' +
+    '<label class="tog big"><input type="checkbox" id="oc-on"' + (c.on ? ' checked' : '') + '>사진 인식 사용</label><div class="fg one">' +
+    '<label class="fl"><span>API 키 <small>' + (c.hasKey ? '저장돼 있음 · 바꿀 때만 새 키를 넣으세요' : '아직 없음') + '</small></span><input id="oc-key" type="password" autocomplete="off" spellcheck="false" maxlength="400" placeholder="' + (c.hasKey ? '●●●●●●●● (저장됨)' : 'sk-ant-…') + '"></label>' +
+    '<label class="fl"><span>하루 최대 인식 횟수 <small>요금이 예상보다 많이 나가지 않게 막는 한도</small></span><input id="oc-max" type="number" min="1" max="5000" step="1" value="' + esc(c.dayMax) + '"></label>' +
+    '<label class="fl"><span>모델 <small>비워 두면 기본값</small></span><input id="oc-model" maxlength="60" autocomplete="off" spellcheck="false" value="' + esc(c.model === 'claude-opus-5-6' ? '' : c.model) + '" placeholder="claude-opus-5-6"></label></div>' +
+    '<div class="btns"><button class="btn pri" data-act="oc-save">저장</button><button class="btn" data-act="oc-test">키 확인</button>' + (c.hasKey ? '<button class="btn" data-act="oc-clear">저장된 키 지우기</button>' : '') + '</div>' +
+    '<p class="mes-note">켜면 등록 창의 카메라 단추로 올린 <b>설비 화면 사진과 호기·메이커·모델</b>이 인터넷의 Claude 서버(Anthropic, 회사 밖 유료 서비스)로 가서 값을 읽어 옵니다. 금형번호·품명·기사·작업자 이름은 보내지 않습니다. 끄거나 키를 지우면 사진은 기록에 붙기만 하고 밖으로 나가지 않습니다.</p></div>' +
+    '<div class="card"><div class="card-t">상태</div>' + kv('지금', c.on && c.hasKey ? '켜짐' : (c.hasKey ? '꺼짐' : '꺼짐 · API 키 없음')) + kv('오늘 읽은 사진', fmtN(c.today) + '장 / 한도 ' + fmtN(c.dayMax) + '장') + kv('마지막 요청', esc(c.lastAt || '—')) + kv('마지막 오류', c.lastError ? '<span class="red">' + esc(c.lastError) + '</span>' : '없음') +
+    '<p class="mes-note">읽은 값은 숫자 칸에 채워질 뿐이고, 기사가 확인·수정한 뒤 [저장] 을 눌러야 기록됩니다. 사진은 서버 PC의 <b>store\\shots</b> 폴더에 보관됩니다. API 키는 이 서버 PC에서만 풀 수 있게 암호화해 저장하며 화면에 다시 보여 주지 않습니다.</p></div></div>';
+}async function loadSrv() {
   if (S.srvBusy) return; S.srvBusy = true;
   try { S.srv = await api('GET', '/api/admin/status'); } catch (e) { S.srv = { error: e.message }; }
   S.srvBusy = false; if (S.view === 'settings' && S.setTab === 'server') render();
@@ -399,10 +419,11 @@ function setServer() {
 function viewSettings() {
   const head = pageHead(L('서버 설정', 'Cài đặt máy chủ'), '저장하면 모든 PC·휴대폰에 바로 적용됩니다.', S.isAdmin ? '<button class="btn" data-act="logout">설정 종료 (로그아웃)</button>' : '');
   const gate = adminGate(head, '서버 설정', '화면 기본값, 근무 시간과 기준, 알림, 설비정보, 기사 명단을 바꿀 수 있습니다.'); if (gate) return gate;
-  if (!SET_TABS.some(t => t[0] === S.setTab)) S.setTab = 'screen';
+  const tabs = SET_TABS.filter(x => x[0] !== 'ocr' || (S.boot && S.boot.ocr !== undefined));   // 사진 인식 탭은 서버 프로그램이 그 기능을 가진 판일 때만
+  if (!tabs.some(t => t[0] === S.setTab)) S.setTab = 'screen';
   const t = S.setTab;
-  return head + '<div class="tabs">' + SET_TABS.map(x => '<button class="' + (t === x[0] ? 'on' : '') + '" data-act="set-tab" data-t="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
-    (t === 'rules' ? setRules() : t === 'alarm' ? adminAlarm() : t === 'equip' ? adminEquip() : t === 'eng' ? setEngineers() : t === 'server' ? setServer() : setScreen());
+  return head + '<div class="tabs">' + tabs.map(x => '<button class="' + (t === x[0] ? 'on' : '') + '" data-act="set-tab" data-t="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+    (t === 'rules' ? setRules() : t === 'alarm' ? adminAlarm() : t === 'equip' ? adminEquip() : t === 'eng' ? setEngineers() : t === 'ocr' ? setOcr() : t === 'server' ? setServer() : setScreen());
 }
 // 관리자·서버 설정 공통: 로그인 전이면 로그인 화면을 돌려준다 (로그인돼 있으면 '')
 function adminGate(head, title, desc) {
@@ -479,6 +500,23 @@ const ACT = {
   // 다색 호기: 스크류 1·2·3 / 1차·2차 금형 / 공통 묶음 바꾸기 (입력한 값은 F.v 에 남아 있다)
   'unit-tab': el => { F.tab = el.dataset.t; renderParams(); const g = $('#gnav'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest' }); },
   'prefill-clear': () => { clearPrefill(); renderParams(); },
+  // 설비 화면 사진: PC 는 바로 파일 고르기, 휴대폰은 [사진 촬영]·[사진 첨부] 고르기
+  shot: () => { if (!F || F.shotBusy) return; if (isPhone()) { const m = $('#shot-menu'); m.hidden = !m.hidden; } else $('#shot-in-file').click(); },
+  'shot-cam': () => { $('#shot-menu').hidden = true; $('#shot-in-cam').click(); },
+  'shot-file': () => { $('#shot-menu').hidden = true; $('#shot-in-file').click(); },
+  'shot-del': el => { if (!F) return; F.shots = F.shots.filter(x => x !== el.dataset.id); F.dirty = true; renderShots(); },
+  'shot-view': el => { viewShot(el.dataset.id); },
+  'ocr-undo': () => { if (!F || !F.ocr) return; ocrUndo(); F.ocr = null; renderParams(); },
+  'ocr-move': () => { if (!F || !F.ocr) return; const to = F.ocr.f === 'a' ? 'b' : 'a'; ocrUndo(); ocrApply(to); renderParams(); },
+  'oc-save': async () => {
+    const key = $('#oc-key').value.trim(), body = { on: $('#oc-on').checked, dayMax: $('#oc-max').value, model: $('#oc-model').value.trim() }; if (key) body.key = key;
+    try { S.ocrCfg = await api('PUT', '/api/admin/ocr', body); S.boot.ocr = !!(S.ocrCfg.on && S.ocrCfg.hasKey); render(); toast(S.boot.ocr ? '사진 인식을 켰습니다.' : (S.ocrCfg.hasKey ? '저장했습니다 (꺼짐).' : '저장했습니다. API 키를 넣으면 켜집니다.'), 'ok'); } catch (e) { toast(e.message, 'err'); }
+  },
+  'oc-test': async el => {
+    if ($('#oc-key').value.trim()) { toast('새 키를 넣었으면 먼저 [저장]을 눌러 주세요.', 'err'); return; }
+    el.disabled = true; try { S.ocrCfg = await api('POST', '/api/admin/ocr/test', {}, 60000); toast('키가 정상입니다. Claude 서버에 연결됩니다.', 'ok'); } catch (e) { toast(e.message, 'err'); } el.disabled = false;
+  },
+  'oc-clear': async () => { if (!confirm('저장된 API 키를 지울까요? 사진 인식이 꺼집니다.')) return; try { S.ocrCfg = await api('PUT', '/api/admin/ocr', { clearKey: true }); S.boot.ocr = false; render(); toast('API 키를 지웠습니다.', 'ok'); } catch (e) { toast(e.message, 'err'); } },
   'mat-bom': () => { if (!normMold($('#f-mold').value)) { toast('금형번호를 먼저 입력해 주세요.', 'err'); return; } F.dirty = true; fillMaterial(true); },
   share: () => {
     const url = location.href.split('#')[0]; const local = /^(localhost|127\.)/.test(location.hostname);
@@ -497,7 +535,7 @@ const ACT = {
   'multi-only': () => { S.multiOnly = !S.multiOnly; render(); },
   'std-open': el => { S.openStd = S.openStd === el.dataset.mold ? null : el.dataset.mold; render(); },
   'admin-tab': el => { S.adminTab = el.dataset.t; render(); },
-  'set-tab': el => { S.setTab = el.dataset.t; S.scrDraft = null; if (S.setTab === 'alarm') S.alertCfg = null; if (S.setTab === 'server') S.srv = null; render(); },
+  'set-tab': el => { S.setTab = el.dataset.t; S.scrDraft = null; if (S.setTab === 'alarm') S.alertCfg = null; if (S.setTab === 'server') S.srv = null; if (S.setTab === 'ocr') S.ocrCfg = null; render(); },
   'menu-mv': el => {
     scrRead(); const d = S.scrDraft, i = d.order.indexOf(el.dataset.k), j = i + (+el.dataset.d); if (i < 0 || j < 0 || j >= d.order.length) return;
     const x = d.order[i]; d.order[i] = d.order[j]; d.order[j] = x; render();
@@ -566,6 +604,7 @@ const ACT = {
 };
 
 document.addEventListener('click', ev => {
+  const sm = document.getElementById('shot-menu'); if (sm && !sm.hidden && !(ev.target.closest && ev.target.closest('.shot-w'))) sm.hidden = true;
   const el = ev.target.closest('[data-act]'); if (!el) return;
   if (el.dataset.act === 'backdrop' && ev.target !== el) return;
   if (el.tagName === 'BUTTON' && el.type !== 'submit') ev.preventDefault();
@@ -606,11 +645,12 @@ let qTimer = null;
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'f-q') { clearTimeout(qTimer); qTimer = setTimeout(() => { S.f.q = t.value; S.page = 1; renderListBody(); }, 180); return; }
-  if (t.dataset && t.dataset.p && F) { const pv = F.v[t.dataset.p]; const c = pv.st[t.dataset.s] || (pv.st[t.dataset.s] = { b: '', a: '' }); c[t.dataset.f] = t.value; if (t.dataset.f === 'b') { c.pre = false; t.classList.remove('pre'); } F.touched = true; F.dirty = true; updateValCnt(); return; }
+  if (t.dataset && t.dataset.p && F) { const pv = F.v[t.dataset.p]; const c = pv.st[t.dataset.s] || (pv.st[t.dataset.s] = { b: '', a: '' }); c[t.dataset.f] = t.value; if (t.dataset.f === 'b') { c.pre = false; t.classList.remove('pre'); } if (c.ocr === t.dataset.f) { c.ocr = ''; c.unsure = false; t.classList.remove('ocr', 'unsure'); if (F.ocr) (F.ocr.skip || (F.ocr.skip = {}))[t.dataset.p + '|' + t.dataset.s] = 1; } /* 사진 값을 사람이 고친 칸은 그 뒤로 사진 값으로 다시 덮지 않는다 */ F.touched = true; F.dirty = true; updateValCnt(); return; }
   if (F && t.closest && t.closest('#rec-form')) { F.dirty = true; if (t.id !== 'f-mc') F.typed = true; if (t.id === 'f-product' || t.id === 'f-material' || t.id === 'f-worker') { t.dataset.auto = ''; if (t.id === 'f-worker' && $('#wk-hint')) $('#wk-hint').textContent = ''; } if (t.id === 'f-mold') { F.autoMold = false; updateMoldHint(); } }
 });
 document.addEventListener('change', ev => {
   const t = ev.target;
+  if (t.id === 'shot-in-cam' || t.id === 'shot-in-file') { const file = t.files && t.files[0]; t.value = ''; if (file) onShotFile(file); return; }
   if (t.id === 'lang-sel') { S.lang2 = t.value; ls.set('lang2', S.lang2 || 'ko'); scrRead(); render(); return; }   // 'ko' = 이 기기에서 한국어를 직접 고름 (서버의 기본 표시 언어보다 우선)
   const map = { 'f-from': 'from', 'f-to': 'to', 'f-machine': 'machine', 'f-engineer': 'engineer', 'f-status': 'status', 'f-param': 'param', 'f-eff': 'eff', 'f-sort': 'sort' };
   if (map[t.id] && !t.closest('#rec-form')) { S.f[map[t.id]] = t.value; S.page = 1; renderListBody(); renderShell(); return; }

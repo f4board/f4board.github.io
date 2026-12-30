@@ -233,8 +233,8 @@
   }
 
   // ───────── 접수함(relay): 사내 PC가 대신 처리 ─────────
-  var ERR = { forbidden: MSG.inhouse, expired: MSG.noPc, local: '사내 관리판 서버가 꺼져 있어 처리하지 못했습니다.' };
-  async function relay(method, path, bodyText) {
+  var ERR = { forbidden: MSG.inhouse, expired: MSG.noPc, local: '사내 관리판 서버가 꺼져 있어 처리하지 못했습니다.', parts: '사진이 다 올라오지 않았습니다. 다시 시도해 주세요.', noshot: '사진을 찾지 못했습니다.' };
+  async function relay(method, path, bodyText, maxMs, slowMsg) {
     var rows = await sb('relay', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ method: method, path: path, body: bodyText || null }) });
     var id = rows && rows[0] && rows[0].id; if (!id) throw new Error('relay');
     var t0 = Date.now(), cancelled = false;
@@ -254,9 +254,39 @@
         if (c && c.length) return json({ error: MSG.noPc }, 504);
         cancelled = true;
       }
-      if (waited > 75000) return json({ error: MSG.slow }, 504);
+      if (waited > (maxMs || 75000)) return json({ error: slowMsg || MSG.slow }, 504);
     }
   }
+
+  // ───────── 설비 화면 사진 (2026-12-30 사용자 요청: 밖 주소에서도 사진 촬영·첨부·인식) ─────────
+  // 접수함 한 줄에 30만 자까지만 들어가므로 사진(base64)을 28만 자씩 잘라 여러 줄로 올리고(PUT /api/ocr/part/올림번호/순번),
+  // 마지막에 본 요청(POST /api/ocr?u=올림번호&n=조각수)을 넣는다. 사내 PC가 조각을 붙여 관리판 서버에 넘기고 결과(사진 번호 + 읽은 값)를 돌려준다.
+  function b64Blob(b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: 'image/jpeg' }); }
+  async function relayOcr(bodyText) {
+    var d = null; try { d = JSON.parse(bodyText); } catch (e) { }
+    var img = d && typeof d.image === 'string' ? d.image : '';
+    if (!img || !/^[A-Za-z0-9+\/=]+$/.test(img)) return json({ error: '사진을 읽지 못했습니다. 다시 시도해 주세요.' }, 400);
+    if (img.length > 1960000) return json({ error: '사진이 너무 큽니다. 다시 찍어 주세요.' }, 400);
+    delete d.image;
+    var a = new Uint8Array(8), uid = ''; crypto.getRandomValues(a); for (var i = 0; i < 8; i++) uid += ('0' + a[i].toString(16)).slice(-2);
+    var rows = [], N = 280000; for (var k = 0; k * N < img.length; k++) rows.push({ method: 'PUT', path: '/api/ocr/part/' + uid + '/' + k, body: img.substr(k * N, N) });
+    try { await sb('relay', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(rows), ms: 120000 }); }
+    catch (e) { return json({ error: '사진을 올리지 못했습니다. 통신 상태를 확인하고 다시 시도해 주세요.' }, 502); }
+    return relay('POST', '/api/ocr?u=' + uid + '&n=' + rows.length, JSON.stringify(d), 210000, '사진을 읽는 데 너무 오래 걸립니다. 값은 직접 입력해 주세요.');
+  }
+  // 기록에 붙은 사진 보기: 누를 때만 받는다 (휴대폰 데이터 절약). 방금 올린 사진은 받지 않고 그대로 쓴다. app.js 가 부른다
+  var shUrl = {}, shP = {};
+  C.shotUrl = function (id) { return shUrl[id] || ''; };
+  C.shotPut = function (id, b64) { try { if (id && !shUrl[id]) shUrl[id] = URL.createObjectURL(b64Blob(b64)); } catch (e) { } };
+  C.shotLoad = function (id) {
+    if (shUrl[id]) return Promise.resolve(shUrl[id]);
+    if (!shP[id]) shP[id] = relay('GET', '/api/shot?id=' + encodeURIComponent(id), null).then(async function (r) {
+      var d = null; try { d = await r.json(); } catch (e) { }
+      if (!r.ok || !d || !d.jpg) throw new Error((d && d.error) || '사진을 불러오지 못했습니다.');
+      shUrl[id] = URL.createObjectURL(b64Blob(d.jpg)); return shUrl[id];
+    }).finally(function () { delete shP[id]; });
+    return shP[id];
+  };
 
   // ───────── 화면 요청 가로채기 ─────────
   async function handle(url, init) {
@@ -278,6 +308,7 @@
     }
     if (method === 'POST' && path === '/api/records') return relay('POST', path, typeof init.body === 'string' ? init.body : '');
     if (method === 'PUT' && /^\/api\/records\/[0-9a-f]{6,40}$/.test(path)) return relay('PUT', path, typeof init.body === 'string' ? init.body : '');
+    if (method === 'POST' && path === '/api/ocr') return relayOcr(typeof init.body === 'string' ? init.body : '');
     return json({ error: MSG.inhouse }, 403);
   }
   window.fetch = function (input, init) {
